@@ -234,7 +234,11 @@ def scan_skills(
             path_str = str(path).lower()
             if ".claude" in path_str:
                 inferred_platform = PlatformType.CLAUDE
-            elif ".gemini" in path_str or "antigravity" in path_str:
+            elif (
+                ".gemini" in path_str
+                or "antigravity" in path_str
+                or any(part.lower() in (".agents", ".agent", "_agents", "_agent") for part in path.parts)
+            ):
                 inferred_platform = PlatformType.ANTIGRAVITY
             elif "codex" in path_str or "copilot" in path_str:
                 inferred_platform = PlatformType.CODEX
