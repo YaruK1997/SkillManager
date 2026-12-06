@@ -194,3 +194,52 @@ def test_complete_skill_empty_directory(temp_dir):
     assert final_audit.is_compliant is True
 
 
+
+
+@pytest.mark.r1
+def test_t_r1_ac_18_auto_fallback_parent_index_audit_and_complete(temp_dir):
+    """T-R1-AC-18 (Source: AC-18): Auto-discover parent/index.md when index_path is omitted."""
+    parent_index = temp_dir / "index.md"
+    parent_index.write_text("# Index\n\n## Overview\nSummary.\n\n## Examples\nDemos.\n", encoding="utf-8")
+
+    skill = temp_dir / "my-skill"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("---\nname: my-skill\ndescription: Demo\n---\n# my-skill\n", encoding="utf-8")
+    (skill / "scripts").mkdir()
+    (skill / "references").mkdir()
+
+    res = audit_skill(skill)
+    assert res.is_compliant is False
+    assert "Overview" in res.missing_sections
+    assert "Examples" in res.missing_sections
+
+    ok, diff_text, _ = complete_skill(skill, dry_run=True)
+    assert ok is True
+    assert "## Overview" in diff_text
+    assert "## Examples" in diff_text
+
+
+@pytest.mark.r2
+def test_t_r2_ec_17_explicit_vs_auto_corrupt_index_md(temp_dir, capsys):
+    """T-R2-EC-17 (Source: EC-17): Explicit bad index.md raises IndexSchemaError; auto bad index warns & falls back."""
+    skill = temp_dir / "nested" / "my-skill"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text(
+        "---\nname: my-skill\ndescription: Demo\n---\n# my-skill\n## When to Use\nNow\n## Instructions\nRun\n",
+        encoding="utf-8",
+    )
+    (skill / "scripts").mkdir()
+    (skill / "references").mkdir()
+
+    bad_parent_index = temp_dir / "nested" / "index.md"
+    bad_parent_index.write_text("", encoding="utf-8")
+
+    # 1. Explicit bad index still raises IndexSchemaError
+    with pytest.raises(IndexSchemaError):
+        audit_skill(skill, index_path=bad_parent_index)
+
+    # 2. Implicit auto-discovered bad index warns on stderr and falls back to defaults
+    res = audit_skill(skill)
+    captured = capsys.readouterr()
+    assert res.is_compliant is True
+    assert "[WARN]" in captured.err
