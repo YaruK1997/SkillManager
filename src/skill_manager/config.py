@@ -58,6 +58,8 @@ def get_default_platform_paths() -> Dict[PlatformType, List[Path]]:
         PlatformType.ANTIGRAVITY: [
             home / ".gemini" / "antigravity" / "skills",
             home / ".gemini" / "antigravity" / "builtin" / "skills",
+            home / ".gemini" / "config" / "skills",
+            home / ".gemini" / "config" / "plugins",
         ],
         PlatformType.CODEX: [
             home / ".codex" / "skills",
@@ -69,10 +71,51 @@ def get_default_platform_paths() -> Dict[PlatformType, List[Path]]:
     }
 
 
+WORKSPACE_AGENT_ROOTS = (".agents", ".agent", "_agents", "_agent")
+WORKSPACE_SKILL_SUBDIRS = ("skills", "plugins")
+
+
+def discover_workspace_skill_paths(
+    start_dir: Optional[Path] = None,
+    max_upward_levels: int = 10,
+) -> List[Path]:
+    """Walk upward from start_dir to nearest .git root (max_upward_levels) and collect workspace skill/plugin roots."""
+    if max_upward_levels <= 0:
+        return []
+
+    current = (start_dir or Path.cwd()).resolve()
+    discovered: List[Path] = []
+    seen = set()
+
+    for level in range(max_upward_levels):
+        for root_name in WORKSPACE_AGENT_ROOTS:
+            agent_dir = current / root_name
+            if not agent_dir.is_dir():
+                continue
+            for sub_name in WORKSPACE_SKILL_SUBDIRS:
+                candidate = agent_dir / sub_name
+                if candidate.exists() and candidate.is_dir():
+                    resolved_cand = candidate.resolve()
+                    if resolved_cand not in seen:
+                        seen.add(resolved_cand)
+                        discovered.append(resolved_cand)
+
+        if (current / ".git").exists():
+            break
+        parent = current.parent
+        if parent == current:
+            break
+        current = parent
+
+    return discovered
+
+
 def resolve_platform_paths(
     platform: PlatformType = PlatformType.ALL,
     custom_paths: Optional[List[str]] = None,
     config: Optional[AppConfig] = None,
+    include_workspace: bool = True,
+    workspace_dir: Optional[Path] = None,
 ) -> List[Path]:
     """Resolve and expand directory paths to inspect, combining defaults and custom overrides."""
     resolved_paths: List[Path] = []
@@ -94,6 +137,15 @@ def resolve_platform_paths(
         elif p in defaults:
             for default_p in defaults[p]:
                 resolved_paths.append(default_p.resolve())
+
+    # Include workspace .agents/.agent/_agents/_agent paths when applicable
+    antigravity_overridden = bool(config and PlatformType.ANTIGRAVITY.value in config.custom_platform_paths)
+    if (
+        include_workspace
+        and not antigravity_overridden
+        and platform in (PlatformType.ALL, PlatformType.ANTIGRAVITY, PlatformType.UNIVERSAL)
+    ):
+        resolved_paths.extend(discover_workspace_skill_paths(start_dir=workspace_dir))
 
     # Add extra arbitrary user-supplied custom paths
     if custom_paths:

@@ -108,3 +108,66 @@ def test_get_host_os_from_env(monkeypatch):
     assert get_host_os() == "macOS"
 
 
+
+
+@pytest.mark.r1
+def test_t_r1_ac_16_antigravity_config_plugins_and_workspace_discovery(temp_dir, monkeypatch):
+    """T-R1-AC-16 (Source: AC-16): Discover ~/.gemini/config/skills, plugins, and workspace .agents/skills."""
+    from skill_manager.config import discover_workspace_skill_paths
+
+    fake_home = temp_dir / "home"
+    (fake_home / ".gemini" / "config" / "skills").mkdir(parents=True)
+    (fake_home / ".gemini" / "config" / "plugins").mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
+    ws_root = temp_dir / "repo"
+    (ws_root / ".git").mkdir(parents=True)
+    (ws_root / ".agents" / "skills").mkdir(parents=True)
+    sub_pkg = ws_root / "packages" / "app"
+    (sub_pkg / ".agent" / "plugins").mkdir(parents=True)
+    monkeypatch.chdir(sub_pkg)
+
+    ws_paths = discover_workspace_skill_paths()
+    assert (sub_pkg / ".agent" / "plugins").resolve() in ws_paths
+    assert (ws_root / ".agents" / "skills").resolve() in ws_paths
+
+    resolved = resolve_platform_paths(PlatformType.ANTIGRAVITY)
+    assert (fake_home / ".gemini" / "config" / "skills").resolve() in resolved
+    assert (fake_home / ".gemini" / "config" / "plugins").resolve() in resolved
+    assert (ws_root / ".agents" / "skills").resolve() in resolved
+    assert len(resolved) == len(set(resolved))
+
+
+@pytest.mark.r2
+def test_t_r2_ec_15_missing_workspace_and_plugins_dirs(temp_dir, monkeypatch):
+    """T-R2-EC-15 (Source: EC-15): Missing .agents and plugins directories resolve gracefully."""
+    from skill_manager.config import discover_workspace_skill_paths
+
+    fake_home = temp_dir / "empty_home"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
+    empty_ws = temp_dir / "empty_repo"
+    (empty_ws / ".git").mkdir(parents=True)
+    monkeypatch.chdir(empty_ws)
+
+    assert discover_workspace_skill_paths() == []
+    resolved = resolve_platform_paths(PlatformType.ANTIGRAVITY)
+    assert (fake_home / ".gemini" / "config" / "plugins").resolve() in resolved
+
+
+@pytest.mark.r2
+def test_t_r2_ec_16_upward_10_level_limit_enforced(temp_dir):
+    """T-R2-EC-16 (Source: EC-16): Upward workspace scan stops at 10 levels max."""
+    from skill_manager.config import discover_workspace_skill_paths
+
+    top_agents = temp_dir / ".agents" / "skills"
+    top_agents.mkdir(parents=True)
+
+    deep = temp_dir
+    for i in range(12):
+        deep = deep / f"lvl{i}"
+    deep.mkdir(parents=True)
+
+    found = discover_workspace_skill_paths(start_dir=deep, max_upward_levels=10)
+    assert top_agents.resolve() not in found

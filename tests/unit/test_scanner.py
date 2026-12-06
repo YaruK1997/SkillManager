@@ -103,3 +103,49 @@ def test_scanner_detects_execution_mode(temp_dir):
     assert skill_map.get("res-skill") == SkillExecutionMode.RESIDENT
     assert skill_map.get("apply-skill") == SkillExecutionMode.RESIDENT
     assert skill_map.get("ondemand-skill") == SkillExecutionMode.ON_DEMAND
+
+
+@pytest.mark.r1
+def test_t_r1_ac_16_scan_antigravity_config_plugins_and_workspace(temp_dir, monkeypatch):
+    """T-R1-AC-16 (Source: AC-16): Scan ~/.gemini/config/skills, plugins/*/skills, and .agents/skills."""
+    fake_home = temp_dir / "home"
+    s1 = fake_home / ".gemini" / "config" / "skills" / "s1"
+    s1.mkdir(parents=True)
+    (s1 / "SKILL.md").write_text("---\nname: s1\ndescription: Global config skill\n---\n", encoding="utf-8")
+
+    s2 = fake_home / ".gemini" / "config" / "plugins" / "my-plug" / "skills" / "s2"
+    s2.mkdir(parents=True)
+    (s2 / "SKILL.md").write_text("---\nname: s2\ndescription: Plugin skill\n---\n", encoding="utf-8")
+
+    monkeypatch.setattr(Path, "home", lambda: fake_home)
+
+    ws = temp_dir / "project"
+    (ws / ".git").mkdir(parents=True)
+    s3 = ws / ".agents" / "skills" / "s3"
+    s3.mkdir(parents=True)
+    (s3 / "SKILL.md").write_text("---\nname: s3\ndescription: Workspace skill\n---\n", encoding="utf-8")
+    monkeypatch.chdir(ws)
+
+    res = scan_skills(platform=PlatformType.ANTIGRAVITY)
+    names = {s.name for s in res.skills}
+    assert {"s1", "s2", "s3"}.issubset(names)
+    assert len([s.path for s in res.skills]) == len({s.path for s in res.skills})
+
+
+@pytest.mark.r2
+def test_t_r2_ec_21_permission_denied_scan_skips_gracefully(temp_dir, monkeypatch, capsys):
+    """T-R2-EC-21 (Source: EC-21): Unreadable scan directory logs ACCESS_DENIED and does not crash."""
+    locked = temp_dir / "locked_skills"
+    locked.mkdir()
+    real_scandir = os.scandir
+
+    def mock_scandir(path):
+        if Path(path).resolve() == locked.resolve():
+            raise PermissionError("Permission denied")
+        return real_scandir(path)
+
+    monkeypatch.setattr("skill_manager.core.scanner.os.scandir", mock_scandir)
+    res = scan_skills(platform=PlatformType.UNIVERSAL, custom_paths=[str(locked)], config=None)
+    captured = capsys.readouterr()
+    assert isinstance(res.skills, list)
+    assert "ACCESS_DENIED" in captured.err
