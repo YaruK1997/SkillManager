@@ -50,6 +50,15 @@ app = typer.Typer(
 )
 console = Console()
 err_console = Console(stderr=True)
+PLATFORM_SEMANTICS_NOTE = (
+    "activation/alwaysApply are SkillManager cross-platform markers; "
+    "Antigravity loads skills on-demand via progressive disclosure regardless of resident flag."
+)
+
+
+def _has_tty() -> bool:
+    """Return True if standard input is attached to an interactive TTY."""
+    return bool(sys.stdin and sys.stdin.isatty())
 
 
 @app.callback(invoke_without_command=True)
@@ -66,12 +75,18 @@ def main(
 
     if ctx.invoked_subcommand is None:
         # User executed `skill-manager` directly without subcommands
-        if not no_tui and sys.stdin.isatty():
+        if not no_tui and _has_tty():
             try:
                 from skill_manager.tui.app import SkillManagerApp
                 tui_app = SkillManagerApp()
                 tui_app.run()
                 raise typer.Exit(code=0)
+            except typer.Exit:
+                raise
+            except ImportError:
+                err_console.print(
+                    '[yellow]TUI dependencies not available; falling back to CLI help. Install with: pip install "skill-manager\\[tui]"[/yellow]'
+                )
             except Exception as e:
                 err_console.print(f"[yellow]TUI initialization skipped: {e}[/yellow]")
 
@@ -476,13 +491,13 @@ def healthcheck(
 def mode(
     skill: Optional[str] = typer.Argument(None, help="Target skill directory path or name"),
     set_mode: Optional[str] = typer.Option(None, "--set", "-s", help="Target mode: resident or on_demand"),
-    policy: Optional[str] = typer.Option(None, "--policy", help="Global policy: all_resident, all_on_demand, restore_last"),
+    policy: Optional[str] = typer.Option(None, "--policy", help="Global policy: all_resident, all_on_demand, custom, restore_last"),
     platform: str = typer.Option("all", "--platform", "-p", help="Target platform (claude, antigravity, codex, cursor, universal, all)"),
     paths: Optional[List[str]] = typer.Option(None, "--path", "--custom-paths", help="Custom paths to scan"),
     config: Optional[str] = typer.Option(None, "--config", "-c", help="Config file path"),
     format: str = typer.Option("table", "--format", "-f", help="Output format: table or json"),
 ):
-    """Inspect or toggle skill execution mode and apply global policy (FR-07, FR-08, FR-13)."""
+    """Inspect or toggle skill execution mode and apply global policy (FR-07, FR-08, FR-13, FR-17)."""
     cfg = load_config(config)
     try:
         plat_enum = PlatformType(platform.lower())
@@ -492,10 +507,16 @@ def mode(
 
     # 1. Handle global policy application
     if policy:
+        normalized_policy = policy.strip().lower()
+        if normalized_policy == "restore_last":
+            normalized_policy = GlobalPolicyMode.CUSTOM.value
         try:
-            pol_enum = GlobalPolicyMode(policy.lower())
+            pol_enum = GlobalPolicyMode(normalized_policy)
         except ValueError:
-            err_console.print(f"[bold red]VALIDATION_ERROR:[/bold red] Invalid policy '{policy}'. Choose: all_resident, all_on_demand, restore_last")
+            err_console.print(
+                f"[bold red]VALIDATION_ERROR:[/bold red] Invalid policy '{policy}'. "
+                "Choose: all_resident, all_on_demand, custom, restore_last"
+            )
             raise typer.Exit(code=2)
 
         scan_res = scan_skills(platform=plat_enum, custom_paths=paths, config=cfg)
@@ -506,6 +527,7 @@ def mode(
             "affected_count": ev.affected_count,
             "success": ev.success,
             "error_message": ev.error_message,
+            "platform_semantics_note": PLATFORM_SEMANTICS_NOTE,
         }
 
         def render():
@@ -513,6 +535,7 @@ def mode(
                 console.print(f"[bold green]Applied global policy '{ev.policy.value}' to {ev.affected_count} skills.[/bold green]")
             else:
                 err_console.print(f"[bold red]Global policy failed:[/bold red] {ev.error_message}")
+            console.print(f"[dim]Note: {PLATFORM_SEMANTICS_NOTE}[/dim]")
 
         _output(payload, format, render)
         if not ev.success:
@@ -546,6 +569,7 @@ def mode(
             "new_mode": ev_toggle.new_mode.value,
             "success": ev_toggle.success,
             "error_message": ev_toggle.error_message,
+            "platform_semantics_note": PLATFORM_SEMANTICS_NOTE,
         }
 
         def render():
@@ -553,6 +577,7 @@ def mode(
                 console.print(f"[bold green]Updated {ev_toggle.skill_name}:[/bold green] {ev_toggle.old_mode.value} -> [bold yellow]{ev_toggle.new_mode.value}[/bold yellow]")
             else:
                 err_console.print(f"[bold red]Failed to toggle mode:[/bold red] {ev_toggle.error_message}")
+            console.print(f"[dim]Note: {PLATFORM_SEMANTICS_NOTE}[/dim]")
 
         _output(payload, format, render)
         if not ev_toggle.success:
@@ -581,6 +606,7 @@ def mode(
             table.add_row(s.name, s.platform.value, f"{icon} {s.execution_mode.value}", s.path)
         console.print(table)
         console.print(f"Total: {len(skills_to_show)} skills")
+        console.print(f"[dim]Note: {PLATFORM_SEMANTICS_NOTE}[/dim]")
 
     data = {
         "skills": [
@@ -592,7 +618,8 @@ def mode(
                 "path": s.path,
             }
             for s in skills_to_show
-        ]
+        ],
+        "platform_semantics_note": PLATFORM_SEMANTICS_NOTE,
     }
     _output(data, format, render_list)
     raise typer.Exit(code=0)
@@ -608,7 +635,7 @@ def tui(
 ):
     """Launch interactive Textual TUI dashboard (FR-10, FR-13, EC-11)."""
     # EC-11: Environment compatibility check (no TTY or --no-tui)
-    if no_tui or not sys.stdin.isatty():
+    if no_tui or not _has_tty():
         console.print("[dim]Non-interactive environment or --no-tui specified. Safe fallback to CLI help.[/dim]")
         console.print(ctx.get_help())
         raise typer.Exit(code=0)
@@ -616,7 +643,10 @@ def tui(
     try:
         from skill_manager.tui.app import SkillManagerApp
     except ImportError as ie:
-        err_console.print(f"[bold red]TUI dependencies not available:[/bold red] {ie}")
+        err_console.print(
+            f"[bold red]TUI dependencies not available:[/bold red] {ie}\n"
+            'Install optional TUI dependencies with: pip install "skill-manager\\[tui]"'
+        )
         raise typer.Exit(code=1)
 
     cfg = load_config(config)
