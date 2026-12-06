@@ -1,0 +1,21 @@
+{
+  "name": "skill-manager",
+  "displayName": "SkillManager",
+  "version": "0.4.0",
+  "description": "Cross-platform AI skills auditor, inventory scanner, and workflow validator for Claude Code, Antigravity, Codex, and Cursor.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Scan all installed AI skills across Claude, Antigravity, Codex, and Cursor on this machine",
+    "Audit this workspace's workflow requirements and show any missing or incomplete skills",
+    "Inspect a local skill's SKILL.md structure and preview missing sections"
+  ],
+  "author": {
+    "name": "YaruK",
+    "url": "https://github.com/YaruK1997"
+  },
+  "homepage": "https://github.com/YaruK1997/SkillManager",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YaruK1997/SkillManager.git"
+  }
+}
