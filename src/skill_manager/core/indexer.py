@@ -103,6 +103,16 @@ def parse_index_schema(index_path: Path) -> Dict[str, Any]:
     }
 
 
+def _discover_parent_index_path(skill_dir: Path) -> Optional[Path]:
+    """Search parent and grandparent directories for a default index.md specification."""
+    resolved = skill_dir.resolve()
+    for candidate_dir in (resolved.parent, resolved.parent.parent):
+        candidate = candidate_dir / "index.md"
+        if candidate.exists() and candidate.is_file():
+            return candidate
+    return None
+
+
 def audit_skill(
     skill_dir: Path,
     index_path: Optional[Path] = None,
@@ -118,8 +128,16 @@ def audit_skill(
         "required_sections": DEFAULT_REQUIRED_SECTIONS,
         "recommended_dirs": DEFAULT_RECOMMENDED_DIRS,
     }
-    if index_path and index_path.exists():
-        schema = parse_index_schema(index_path)
+    if index_path is not None:
+        if index_path.exists():
+            schema = parse_index_schema(index_path)
+    else:
+        auto_index = _discover_parent_index_path(skill_dir)
+        if auto_index is not None:
+            try:
+                schema = parse_index_schema(auto_index)
+            except IndexSchemaError as exc:
+                sys.stderr.write(f"[WARN] Ignoring invalid auto-discovered index.md at {auto_index}: {exc}\n")
 
     # Check if directory has any files
     entries = list(skill_dir.iterdir())
