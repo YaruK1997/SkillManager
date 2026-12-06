@@ -216,3 +216,79 @@ Skill-manager/
 ### 任務群組 16：相依更新與發布準備 (T-S2-09-DEPS)
 - **目標**：更新 `pyproject.toml`，新增 `textual>=0.80.0`，版本升級至 `0.3.0`。
 - **驗證方式**：容器內執行 `uv lock` 與全套件測試。
+
+
+---
+
+## v0.4.0 實作計畫書（Track 0 共用底座修補 + Track A 上架輕量版與獨立發布分支）
+
+本階段依 [`docs/01_spec.md`](./01_spec.md) 第 14–18 節規格與 [`docs/09_skillification_feasibility.md`](./09_skillification_feasibility.md) 拍板決策，將 `v0.4.0` 拆解為 **6 個互不重疊檔案白名單之平行 Worktree 任務**，依零衝突拓撲順序完成共用底座修復與 `distributions/marketplace/` 上架套件建置及獨立 `marketplace` 分支同步機制。
+
+### 目標檔案架構演進（v0.4.0 Track 0 + Track A）
+
+```text
+SkillManager/
+├── pyproject.toml                                    # [T-S2-V4-01] requires-python >= 3.11; version 0.4.0; extras: [tui]
+├── src/skill_manager/
+│   ├── __init__.py                                   # [T-S2-V4-01] __version__ = "0.4.0"
+│   ├── config.py                                     # [T-S2-V4-02] Antigravity config/plugins & workspace .agents/ 探測
+│   ├── cli.py                                        # [T-S2-V4-03] --policy restore_last 別名, semantics note, tui 缺失指引
+│   └── core/
+│       ├── scanner.py                                # [T-S2-V4-02] .agents/.agent/_agents/_agent 平台歸類推斷
+│       └── indexer.py                                # [T-S2-V4-04] index.md 上層目錄自動回退搜尋
+├── distributions/
+│   └── marketplace/                                  # [T-S2-V4-05] 純淨上架版 Plugin 套件根目錄
+│       ├── plugin.json                               # 官方頂層欄位、displayName、logo、3 suggestedPrompts
+│       ├── README.md                                 # 外部使用者指南
+│       ├── LICENSE                                   # MIT License
+│       ├── assets/logo.svg                           # 128x128 SVG 圖示 (10% 留白)
+│       ├── rules/AGENTS.md                           # 安全邊界與寫入人工確認鐵律
+│       └── skills/skill-manager/
+│           ├── SKILL.md                              # 核心觸發與流程指示 (<= 250 行)
+│           ├── references/commands.md                # CLI 參數與退出碼對照
+│           └── scripts/
+│               ├── sm.sh                             # skill-manager -> uvx -> python3 fallback_cli.py
+│               └── fallback_cli.py                   # 0 第三方依賴標準庫保底唯讀 CLI
+├── scripts/
+│   └── export_marketplace.sh                         # [T-S2-V4-06] 淨化校驗與獨立 marketplace 分支同步
+└── tests/unit/
+    ├── test_packaging_v4.py                          # [T-S2-V4-01] T-R1-AC-15, T-R2-EC-18
+    ├── test_config.py / test_scanner.py              # [T-S2-V4-02] T-R1-AC-16, T-R2-EC-15, T-R2-EC-16, T-R2-EC-21
+    ├── test_cli_mode.py                              # [T-S2-V4-03] T-R1-AC-15, T-R1-AC-17, T-R2-EC-17, T-R2-EC-18
+    ├── test_indexer.py                               # [T-S2-V4-04] T-R1-AC-18, T-R2-EC-17
+    ├── test_marketplace_plugin.py                    # [T-S2-V4-05] T-R1-AC-19, T-R2-EC-15, T-R2-EC-16, T-R2-EC-18, T-R2-EC-20, T-R2-EC-21
+    └── test_export_marketplace.py                    # [T-S2-V4-06] T-R1-AC-20, T-R2-EC-15, T-R2-EC-19, T-R2-EC-20, T-R2-EC-21
+```
+
+### 任務拓撲與檔案白名單邊界（v0.4.0）
+
+#### 任務 1：`T-S2-V4-01-DEPS`（Batch 1 平行，無前置依賴，支援 FR-15）
+- **白名單**：`pyproject.toml`、`uv.lock`、`src/skill_manager/__init__.py`、`tests/unit/test_packaging_v4.py`
+- **工作內容**：將 `requires-python` 調整為 `>=3.11`、套件版本升級至 `0.4.0`、將 `textual>=0.80.0` 自 `dependencies` 移入 `[project.optional-dependencies].tui` 並保留於 `dev` 群組（確保 `v0.3.0` 全量 TUI 測試零回歸；若執行環境具 `uv` 則同步更新 `uv.lock`），並編寫靜態設定與版本斷言測試。
+
+#### 任務 2：`T-S2-V4-02-CONFIG-PATHS`（Batch 1 平行，無前置依賴，支援 FR-16）
+- **白名單**：`src/skill_manager/config.py`、`src/skill_manager/core/scanner.py`、`tests/unit/test_config.py`、`tests/unit/test_scanner.py`
+- **工作內容**：
+  1. `config.py` 擴充 `PlatformType.ANTIGRAVITY` 預設路徑納入 `~/.gemini/config/skills` 與 `~/.gemini/config/plugins`，實作 `discover_workspace_skill_paths(start_dir, max_upward_levels=10)` 及 `resolve_platform_paths(platform, custom_paths, config, include_workspace=True)`。
+  2. `scanner.py` 支援將工作區 `.agents` / `.agent` / `_agents` / `_agent` 路徑推斷為 `PlatformType.ANTIGRAVITY`（`max_depth=3` 涵蓋 `plugins/<plugin>/skills/<skill>/SKILL.md`），並驗證隱藏父目錄入口及循環符號連結防護。
+
+#### 任務 3：`T-S2-V4-04-INDEXER-FALLBACK`（Batch 1 平行，無前置依賴，支援 FR-18）
+- **白名單**：`src/skill_manager/core/indexer.py`、`tests/unit/test_indexer.py`
+- **工作內容**：於 `audit_skill()` 與 `complete_skill()` 實作 `index_path is None` 時依序探測 `skill_dir.parent / "index.md"` 與 `skill_dir.parent.parent / "index.md"`；區分「使用者明確指定毀損 index（拋出 `IndexSchemaError`）」與「自動回退發現毀損 index（stderr 警告並安全降級預設規格）」。
+
+#### 任務 4：`T-S2-V4-03-CLI-POLICY`（依賴 `T-S2-V4-01-DEPS`，支援 FR-15, FR-17）
+- **白名單**：`src/skill_manager/cli.py`、`tests/unit/test_cli_mode.py`
+- **工作內容**：
+  1. 修復 `mode --policy` 接受 `restore_last` 並映射為 `GlobalPolicyMode.CUSTOM`，更新選項 Help 與錯誤訊息。
+  2. 為 `mode` 之所有 JSON 與表格輸出加入 `platform_semantics_note`（既有的 `healthcheck` 指令直接透過 `__version__` 回傳 `"0.4.0"`，無須重寫）。
+  3. 處理缺少 `textual` 時執行 `skill-manager tui` 之提示訊息（含 `pip install "skill-manager[tui]"`）與退出碼 `1`，並確保僅於無子指令且未安裝 `textual` 或無 TTY 時安全降級輸出 Help（保留 `FR-13` 預設啟動 TUI 行為）。
+
+#### 任務 5：`T-S2-V4-05-MARKETPLACE-PKG`（依賴 `T-S2-V4-01-DEPS`, `T-S2-V4-02-CONFIG-PATHS`, `T-S2-V4-03-CLI-POLICY`, `T-S2-V4-04-INDEXER-FALLBACK`，支援 FR-19）
+- **白名單**：`distributions/marketplace/`、`tests/unit/test_marketplace_plugin.py`
+- **工作內容**：
+  1. 建立合規 `plugin.json`（符合定義之型別與 3 條純字串 `suggestedPrompts`）、`README.md`、`LICENSE`、`assets/logo.svg`、`rules/AGENTS.md`、`skills/skill-manager/SKILL.md`（≤ 250 行）與 `references/commands.md`。
+  2. 實作 `sm.sh`（三階啟動器，含 `uvx` 離線失敗平滑降級與 `python3 < 3.9` 回報退出碼 `127`）與零第三方依賴標準庫保底 `fallback_cli.py`（支援唯讀 `scan`、`audit`、`workflow-audit`、`healthcheck` 之 JSON 輸出並於 `test_marketplace_plugin.py` 驗證 `NFR-12` 效能基準；`complete`、`mode`、`track`、`search`、`tui`、`config` 及帶 `--auto-complete` 之 `workflow-audit` 統一回傳 `FULL_ENGINE_REQUIRED` 與退出碼 `10`）。
+
+#### 任務 6：`T-S2-V4-06-EXPORT-BRANCH`（依賴 `T-S2-V4-05-MARKETPLACE-PKG`，支援 FR-20）
+- **白名單**：`scripts/export_marketplace.sh`、`tests/unit/test_export_marketplace.py`
+- **工作內容**：實作複製前 `--source` 黑名單檢查＋複製後 9 項必要檔案與輸出黑名單雙重校驗（過濾 `__pycache__`/`*.pyc`/`.DS_Store`）、`--output` 純淨目錄匯出（並於 `test_export_marketplace.py` 驗證 `NFR-13` `<= 512 KB`），以及 `--sync-branch <branch>` 透過隔離 `mktemp -d` 暫存工作區將純淨套件提交至獨立分支 `marketplace`（`--dry-run` 僅驗證不異動任何 `refs/heads/<branch>`），確保不覆蓋 `dev` 工作區且不自動執行 `git push`。
