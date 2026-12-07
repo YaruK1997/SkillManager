@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -131,6 +132,13 @@ def load_config_toml(config_path: Optional[Path | str] = None) -> Dict[str, Any]
         return {}
 
 
+def _format_toml_key(key: str) -> str:
+    """Format a TOML key, quoting keys containing dots, spaces, or special characters."""
+    if re.fullmatch(r"[A-Za-z0-9_-]+", key):
+        return key
+    return json.dumps(key)
+
+
 def save_config_toml(data: Dict[str, Any], config_path: Optional[Path | str] = None) -> None:
     """Serialize and atomically save dict as simple TOML."""
     p = Path(config_path) if config_path else get_default_config_path()
@@ -139,28 +147,30 @@ def save_config_toml(data: Dict[str, Any], config_path: Optional[Path | str] = N
     # Write root scalars first
     for k, v in data.items():
         if not isinstance(v, dict):
+            fk = _format_toml_key(str(k))
             if isinstance(v, bool):
-                lines.append(f"{k} = {str(v).lower()}")
+                lines.append(f"{fk} = {str(v).lower()}")
             elif isinstance(v, (int, float)):
-                lines.append(f"{k} = {v}")
+                lines.append(f"{fk} = {v}")
             elif v is None:
                 continue
             else:
-                lines.append(f'{k} = "{v}"')
+                lines.append(f"{fk} = {json.dumps(str(v))}")
 
     # Write tables
     for section, subdict in data.items():
         if isinstance(subdict, dict):
-            lines.append(f"\n[{section}]")
+            lines.append(f"\n[{_format_toml_key(str(section))}]")
             for sk, sv in subdict.items():
+                fsk = _format_toml_key(str(sk))
                 if isinstance(sv, bool):
-                    lines.append(f"{sk} = {str(sv).lower()}")
+                    lines.append(f"{fsk} = {str(sv).lower()}")
                 elif isinstance(sv, (int, float)):
-                    lines.append(f"{sk} = {sv}")
+                    lines.append(f"{fsk} = {sv}")
                 elif sv is None:
                     continue
                 else:
-                    lines.append(f'{sk} = "{sv}"')
+                    lines.append(f"{fsk} = {json.dumps(str(sv))}")
 
     content = "\n".join(lines).strip() + "\n"
     _atomic_write_file(p, content)

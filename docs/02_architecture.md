@@ -165,3 +165,51 @@ TUI (`[O]` 鍵) / CLI
    - 在 Docker、CI/CD 或管線重導向環境（`| cat`, `| jq`）執行時，系統自動檢測 `sys.stdin.isatty()` 與 `--no-tui` 旗標，絕不初始化 Textual 終端驅動，自動降級為標準 CLI 輸出，避免拋出 `Inappropriate ioctl for device` 例外。
 4. **極端尺寸邊界防禦 (EC-14)**：
    - 當終端視窗尺寸小於 80x24 字元時，TUI 介面即時隱藏主要雙欄面板並於畫面中央顯示警告提示，防止 Textual Grid 崩潰破版。
+
+---
+
+# SkillManager v0.4.0 架構擴展設計 (Track 0 共享底座 + Track A 上架輕量版)
+
+## 1. v0.4.0 系統雙軌定位與部署架構
+
+```text
++-----------------------------------------------------------------------+
+| dev / main (完整自用開發核心 + TUI + Workflow Tools + 發布腳本)        |
+|  - pyproject.toml: v0.4.0, requires-python >= 3.11                    |
+|  - dependencies: Core CLI 無 Textual 強制依賴; [tui] 為選配 Extra      |
++-----------------------------------+-----------------------------------+
+                                    | scripts/export_marketplace.sh
+                                    | (git worktree 隔離組裝 + 潔淨檢查)
+                                    v
++-----------------------------------------------------------------------+
+| marketplace 分支 (孤立精簡上架發行包，不污染 dev / main)               |
+|  - distributions/marketplace/ 匯出至分支根目錄 (<= 512 KB, 零敏感檔案) |
+|  - plugin.json, README.md, LICENSE, assets/logo.svg                   |
+|  - rules/AGENTS.md, skills/skill-manager/SKILL.md, references/        |
+|  - scripts/sm.sh ---> skill-manager / uvx ---> fallback_cli.py        |
++-----------------------------------------------------------------------+
+```
+
+## 2. Track 0 核心共享層升級
+
+1. **選配依賴與降級啟動 (`pyproject.toml`, `cli.py`)**：
+   - 基礎依賴移除 `textual`，僅於 `[project.optional-dependencies].tui` 保留 `textual>=0.80.0`，並放寬 `requires-python >= 3.11`。
+   - 新增 `_has_tty()` 結合 `sys.stdin.isatty()`；缺 `textual` 時執行 `tui` 輸出跳脫後的 `pip install "skill-manager[tui]"` 提示並回傳退出碼 `1`，直接呼叫根命令則友善降級顯示 Help 並回傳退出碼 `0`。
+2. **Antigravity 全域路徑與向上工作區探測 (`config.py`, `scanner.py`)**：
+   - `DEFAULT_PLATFORM_PATHS[PlatformType.ANTIGRAVITY]` 納入 `~/.gemini/config/skills` 與 `~/.gemini/config/plugins`。
+   - 新增 `discover_workspace_skill_paths(start_dir, max_upward_levels=10)` 由當前目錄向上最多 10 層探索 `.agents/skills`、`.agent/skills`、`_agents/skills`、`_agent/skills`。
+3. **`restore_last` 別名、TOML Key 安全跳脫與跨平台附註 (`cli.py`, `mode_controller.py`)**：
+   - `--policy restore_last`（不分大小寫）正規化映射至 `GlobalPolicyMode.CUSTOM`；`mode` JSON/表格輸出均附帶 `PLATFORM_SEMANTICS_NOTE` 釐清原生機制差異。
+   - `save_config_toml()` 加入 `_format_toml_key()` 與 `json.dumps()` 值序列化，避免含 `.` 或空白的 Plugin ID（如 `googlecloudtools.datacloud_telemetry`）在 TOML 回讀時被誤解析為巢狀子表。
+4. **父/祖父層 `index.md` 自動探測 (`core/indexer.py`)**：
+   - `audit_skill()` / `complete_skill()` 於未顯式指定 `index_path` 時，經 `_discover_parent_index_path()` 依序檢查技能根目錄、父目錄、祖父目錄之 `index.md`（若自動探測檔案損毀則輸出警告並安全退回預設結構；顯式指定損毀檔案仍嚴格拋出 `IndexSchemaError`）。
+
+## 3. Track A Marketplace 雙層保底執行鏈與隔離發布
+
+1. **9 項必要構件 (`distributions/marketplace/`)**：
+   - 包含 `plugin.json`、`README.md`、`LICENSE`、`assets/logo.svg`、`rules/AGENTS.md`、`skills/skill-manager/SKILL.md`、`references/commands.md`、`scripts/sm.sh`、`scripts/fallback_cli.py`。
+2. **雙層保底解析流程 (`scripts/sm.sh` -> `scripts/fallback_cli.py`)**：
+   - 第一層優先嘗試既有的 `skill-manager` 執行檔，其次若系統存在 `uvx` 則透過 `skill-manager` 套件執行。
+   - 若環境無完整套件，自動落回純 Python 3.11+ 標準庫實作之零依賴引擎 `scripts/fallback_cli.py`，支援 `healthcheck`、`scan`、`mode`（含 `--policy` / `restore_last`）與標準 JSON/表格輸出。
+3. **隔離式分支匯出 (`scripts/export_marketplace.sh`)**：
+   - 以 `--output-dir`（CI 淨化構建）或 `--sync-branch marketplace`（暫存孤立 `git worktree` 建立孤兒/單軌提交並保留工作目錄潔淨）執行，並嚴格驗證零內部文件/開發測試/設定檔殘留。

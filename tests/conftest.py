@@ -21,7 +21,7 @@ def _remove_readonly(func, path, exc_info):
 @pytest.fixture
 def temp_dir():
     """Create a temporary directory and clean up after test."""
-    temp_path = Path(tempfile.mkdtemp(prefix="test_skill_mgr_"))
+    temp_path = Path(tempfile.mkdtemp(prefix="test_skill_mgr_")).resolve()
     yield temp_path
     if temp_path.exists():
         shutil.rmtree(temp_path, onexc=_remove_readonly)
@@ -126,4 +126,18 @@ def git_repo_with_remote(temp_dir):
     repo.git.push("-u", "origin", "main")
 
     return local_repo_dir, bare_remote_dir
+
+
+@pytest.fixture(autouse=True)
+def _isolate_default_config_path():
+    """Prevent any test from writing to the real user ~/.config/skill-manager/config.toml."""
+    from unittest.mock import patch
+
+    with tempfile.TemporaryDirectory(prefix="test_skill_mgr_cfg_") as cfg_dir:
+        cfg_file = Path(cfg_dir).resolve() / "config.toml"
+        with patch(
+            "skill_manager.core.mode_controller.get_default_config_path",
+            return_value=cfg_file,
+        ):
+            yield
 

@@ -1,21 +1,31 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-11-11T06:39:12+00:00",
+  "updated_at": "2026-12-07T05:21:37+00:00",
   "files": {
     "src/skill_manager/__init__.py": {
-      "sha256": "sha256:82db328d57b3036720517987b270093f3eaa6737bb4ef308a5cbab1414ec5f27",
+      "sha256": "sha256:4fc0cf141863936d04fcbc602159a5ed6bfefba60b53c62b3fcf8a2cca4aeaff",
       "symbols": []
     },
     "src/skill_manager/cli.py": {
-      "sha256": "sha256:58b9ef5f63d0e556026436b4c0c5c28b8c21c6e26bf7817dea6b10497d15eebe",
+      "sha256": "sha256:299203d04e4b682fd49ff867201e295de43995d3c88d1f0219f55c60c5adebde",
       "symbols": [
+        {
+          "kind": "function",
+          "name": "_has_tty",
+          "signature": "def _has_tty() -> bool",
+          "lines": [
+            59,
+            61
+          ],
+          "doc_head": "Return True if standard input is attached to an interactive TTY."
+        },
         {
           "kind": "function",
           "name": "main",
           "signature": "def main(ctx: typer.Context, no_tui: bool=typer.Option(False, '--no-tui', help='Disable TUI on root invocation'), version: bool=typer.Option(False, '--version', '-v', help='Show version'))",
           "lines": [
-            56,
-            80
+            65,
+            95
           ],
           "doc_head": "Cross-platform Local AI Skills & Plugins Manager root entrypoint."
         },
@@ -24,8 +34,8 @@
           "name": "_output",
           "signature": "def _output(data: dict, format_type: str, render_table_fn)",
           "lines": [
-            83,
-            90
+            98,
+            105
           ],
           "doc_head": "Output data as clean JSON or Rich table."
         },
@@ -34,8 +44,8 @@
           "name": "scan",
           "signature": "def scan(platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', '--custom_paths', help='Custom paths to scan'), depth: int=typer.Option(3, '--depth', '-d', min=1, max=5, help='Scan depth (1-5)'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'))",
           "lines": [
-            94,
-            133
+            109,
+            148
           ],
           "doc_head": "Scan local storage for installed skills and plugins across platforms."
         },
@@ -44,8 +54,8 @@
           "name": "search",
           "signature": "def search(query: str=typer.Argument(..., help='Search keyword (2-100 characters)'), source: str=typer.Option('all', '--source', '-s', help='Source: github, huggingface, or all'), sort: str=typer.Option('stars', '--sort', help='Sort by: stars or updated'), limit: int=typer.Option(20, '--limit', '-l', help='Number of results to retrieve (1-50)'), page: int=typer.Option(1, '--page', help='Page number'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            137,
-            182
+            152,
+            197
           ],
           "doc_head": "Search for agent skills on GitHub and HuggingFace Hub."
         },
@@ -54,8 +64,8 @@
           "name": "audit",
           "signature": "def audit(target: str=typer.Option(..., '--target', '-t', help='Target skill directory path'), index: Optional[str]=typer.Option(None, '--index', '-i', help='index.md specification path'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            186,
-            225
+            201,
+            240
           ],
           "doc_head": "Audit a local skill structure against index.md specifications."
         },
@@ -64,8 +74,8 @@
           "name": "complete",
           "signature": "def complete(target: str=typer.Option(..., '--target', '-t', help='Target skill directory path'), index: Optional[str]=typer.Option(None, '--index', '-i', help='index.md specification path'), dry_run: bool=typer.Option(True, '--dry-run/--no-dry-run', help='Whether to simulate changes without disk write'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            229,
-            273
+            244,
+            285
           ],
           "doc_head": "Auto-complete missing SKILL.md sections and subdirectories based on index.md."
         },
@@ -74,8 +84,8 @@
           "name": "track",
           "signature": "def track(action: str=typer.Argument(..., help='Action: status, upgrade, or rollback'), target: str=typer.Option(..., '--target', '-t', help='Target skill directory path'), ref: Optional[str]=typer.Option(None, '--ref', help='Target git ref or commit SHA'), force: bool=typer.Option(False, '--force', help='Force upgrade even if uncommitted changes exist'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            277,
-            319
+            289,
+            331
           ],
           "doc_head": "Track, upgrade, or roll back skill versions."
         },
@@ -84,8 +94,8 @@
           "name": "config",
           "signature": "def config(action: str=typer.Argument('show', help='Action: show'), config_file: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            323,
-            347
+            335,
+            359
           ],
           "doc_head": "Manage and inspect SkillManager configuration (FR-05)."
         },
@@ -94,8 +104,8 @@
           "name": "workflow_audit_cmd",
           "signature": "def workflow_audit_cmd(workflow: Optional[str]=typer.Option(None, '--workflow', '-w', help='Workflow specification file path (default: auto-detected workflow.md)'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), target_dir: Optional[str]=typer.Option(None, '--target-dir', '-t', help='Directory where missing skills will be installed/created'), sources: Optional[List[str]]=typer.Option(None, '--source', '-s', help='Candidate directories to copy existing skills from'), auto_complete: bool=typer.Option(False, '--auto-complete', '-a', help='Automatically complete missing or incomplete skills'), dry_run: bool=typer.Option(True, '--dry-run/--no-dry-run', help='Whether to simulate changes without disk write'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'))",
           "lines": [
-            351,
-            451
+            363,
+            463
           ],
           "doc_head": "Audit installed skills against current workflow requirements and optionally auto-complete."
         },
@@ -104,35 +114,35 @@
           "name": "healthcheck",
           "signature": "def healthcheck(format: str=typer.Option('json', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            455,
-            472
+            467,
+            484
           ],
           "doc_head": "Execute system health check probe for container and runtime readiness."
         },
         {
           "kind": "function",
           "name": "mode",
-          "signature": "def mode(skill: Optional[str]=typer.Argument(None, help='Target skill directory path or name'), set_mode: Optional[str]=typer.Option(None, '--set', '-s', help='Target mode: resident or on_demand'), policy: Optional[str]=typer.Option(None, '--policy', help='Global policy: all_resident, all_on_demand, restore_last'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
+          "signature": "def mode(skill: Optional[str]=typer.Argument(None, help='Target skill directory path or name'), set_mode: Optional[str]=typer.Option(None, '--set', '-s', help='Target mode: resident or on_demand'), policy: Optional[str]=typer.Option(None, '--policy', help='Global policy: all_resident, all_on_demand, custom, restore_last'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            476,
-            598
+            488,
+            622
           ],
-          "doc_head": "Inspect or toggle skill execution mode and apply global policy (FR-07, FR-08, FR-13)."
+          "doc_head": "Inspect or toggle skill execution mode and apply global policy (FR-07, FR-08, FR-13, FR-17)."
         },
         {
           "kind": "function",
           "name": "tui",
           "signature": "def tui(ctx: typer.Context, no_tui: bool=typer.Option(False, '--no-tui', help='Disable TUI and fallback to CLI output'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'))",
           "lines": [
-            602,
-            630
+            626,
+            657
           ],
           "doc_head": "Launch interactive Textual TUI dashboard (FR-10, FR-13, EC-11)."
         }
       ]
     },
     "src/skill_manager/config.py": {
-      "sha256": "sha256:b4b9688088a76f224b11815560fb6c7456aca5e2a85a9e8507428f49a827894b",
+      "sha256": "sha256:c015ad66f27f82faebce23da367fd819bc337fdb46a59b8641cf8be52813e0f2",
       "symbols": [
         {
           "kind": "class",
@@ -170,17 +180,27 @@
           "signature": "def get_default_platform_paths() -> Dict[PlatformType, List[Path]]",
           "lines": [
             49,
-            69
+            71
           ],
           "doc_head": "Determine standard global skill directories per platform across Windows, macOS, and Linux."
         },
         {
           "kind": "function",
-          "name": "resolve_platform_paths",
-          "signature": "def resolve_platform_paths(platform: PlatformType=PlatformType.ALL, custom_paths: Optional[List[str]]=None, config: Optional[AppConfig]=None) -> List[Path]",
+          "name": "discover_workspace_skill_paths",
+          "signature": "def discover_workspace_skill_paths(start_dir: Optional[Path]=None, max_upward_levels: int=10) -> List[Path]",
           "lines": [
-            72,
-            111
+            78,
+            110
+          ],
+          "doc_head": "Walk upward from start_dir to nearest .git root (max_upward_levels) and collect workspace skill/plugin roots."
+        },
+        {
+          "kind": "function",
+          "name": "resolve_platform_paths",
+          "signature": "def resolve_platform_paths(platform: PlatformType=PlatformType.ALL, custom_paths: Optional[List[str]]=None, config: Optional[AppConfig]=None, include_workspace: bool=True, workspace_dir: Optional[Path]=None) -> List[Path]",
+          "lines": [
+            113,
+            163
           ],
           "doc_head": "Resolve and expand directory paths to inspect, combining defaults and custom overrides."
         },
@@ -189,8 +209,8 @@
           "name": "load_config",
           "signature": "def load_config(config_path: Optional[str]=None) -> AppConfig",
           "lines": [
-            114,
-            132
+            166,
+            184
           ],
           "doc_head": "Load configuration from TOML file or environment variables."
         }
@@ -316,7 +336,7 @@
       ]
     },
     "src/skill_manager/core/indexer.py": {
-      "sha256": "sha256:dd6123470b43ca00cb3eeca0152e25569f592e4431c27fccdc866d67536da5ac",
+      "sha256": "sha256:704017e80420ab4bcd0b736ea1c588d96137e1a7f8780b59f6c75d48de0743ca",
       "symbols": [
         {
           "kind": "class",
@@ -370,11 +390,21 @@
         },
         {
           "kind": "function",
+          "name": "_discover_parent_index_path",
+          "signature": "def _discover_parent_index_path(skill_dir: Path) -> Optional[Path]",
+          "lines": [
+            106,
+            113
+          ],
+          "doc_head": "Search parent and grandparent directories for a default index.md specification."
+        },
+        {
+          "kind": "function",
           "name": "audit_skill",
           "signature": "def audit_skill(skill_dir: Path, index_path: Optional[Path]=None, allow_empty: bool=False) -> AuditResult",
           "lines": [
-            106,
-            210
+            116,
+            228
           ],
           "doc_head": "Audit target skill directory against index.md specifications."
         },
@@ -383,8 +413,8 @@
           "name": "build_completed_skill_md",
           "signature": "def build_completed_skill_md(original_content: str, skill_name: str, missing_fields: List[str], missing_sections: List[str]) -> str",
           "lines": [
-            213,
-            282
+            231,
+            300
           ],
           "doc_head": "Build completed SKILL.md content, intelligently patching frontmatter and appending missing sections."
         },
@@ -393,8 +423,8 @@
           "name": "generate_skeleton_skill_md",
           "signature": "def generate_skeleton_skill_md(skill_name: str, missing_fields: List[str], missing_sections: List[str], original_content: str) -> str",
           "lines": [
-            285,
-            307
+            303,
+            325
           ],
           "doc_head": "Generate proposed content and compute Unified Diff."
         },
@@ -403,23 +433,23 @@
           "name": "complete_skill",
           "signature": "def complete_skill(skill_dir: Path, index_path: Optional[Path]=None, dry_run: bool=True, allow_empty: bool=True) -> Tuple[bool, str, List[str]]",
           "lines": [
-            310,
-            380
+            328,
+            398
           ],
           "doc_head": "Complete missing sections and directories in target skill."
         }
       ]
     },
     "src/skill_manager/core/mode_controller.py": {
-      "sha256": "sha256:e9324c636efb7896736bbec540b091b1f5689a7f7ca092751501ef9e53223ced",
+      "sha256": "sha256:d5d35ab1b435cc6ee33df920ec3c76e962565ac50247638c6d2c99f0bf34655c",
       "symbols": [
         {
           "kind": "function",
           "name": "get_default_config_path",
           "signature": "def get_default_config_path() -> Path",
           "lines": [
-            26,
-            28
+            27,
+            29
           ],
           "doc_head": "Return default configuration path for SkillManager."
         },
@@ -428,8 +458,8 @@
           "name": "get_skill_mode_from_frontmatter",
           "signature": "def get_skill_mode_from_frontmatter(metadata: Dict[str, Any]) -> SkillExecutionMode",
           "lines": [
-            31,
-            38
+            32,
+            39
           ],
           "doc_head": "Determine execution mode from parsed YAML frontmatter."
         },
@@ -438,8 +468,8 @@
           "name": "get_skill_mode",
           "signature": "def get_skill_mode(skill_dir: Path | str) -> SkillExecutionMode",
           "lines": [
-            41,
-            63
+            42,
+            64
           ],
           "doc_head": "Inspect SKILL.md in directory and return current execution mode."
         },
@@ -448,8 +478,8 @@
           "name": "_atomic_write_file",
           "signature": "def _atomic_write_file(path: Path, content: str) -> None",
           "lines": [
-            66,
-            78
+            67,
+            79
           ],
           "doc_head": "Atomically write content to file using a .tmp file and os.replace."
         },
@@ -458,8 +488,8 @@
           "name": "update_frontmatter_mode",
           "signature": "def update_frontmatter_mode(content: str, target_mode: SkillExecutionMode, fallback_name: str='') -> str",
           "lines": [
-            81,
-            118
+            82,
+            119
           ],
           "doc_head": "Safely update or inject activation and alwaysApply in SKILL.md frontmatter."
         },
@@ -468,18 +498,28 @@
           "name": "load_config_toml",
           "signature": "def load_config_toml(config_path: Optional[Path | str]=None) -> Dict[str, Any]",
           "lines": [
-            121,
-            131
+            122,
+            132
           ],
           "doc_head": "Read config.toml into a nested dict."
+        },
+        {
+          "kind": "function",
+          "name": "_format_toml_key",
+          "signature": "def _format_toml_key(key: str) -> str",
+          "lines": [
+            135,
+            139
+          ],
+          "doc_head": "Format a TOML key, quoting keys containing dots, spaces, or special characters."
         },
         {
           "kind": "function",
           "name": "save_config_toml",
           "signature": "def save_config_toml(data: Dict[str, Any], config_path: Optional[Path | str]=None) -> None",
           "lines": [
-            134,
-            166
+            142,
+            176
           ],
           "doc_head": "Serialize and atomically save dict as simple TOML."
         },
@@ -488,8 +528,8 @@
           "name": "toggle_skill_mode",
           "signature": "def toggle_skill_mode(skill_path: Path | str, target_mode: SkillExecutionMode | str, config_path: Optional[Path | str]=None) -> SkillModeChangedEvent",
           "lines": [
-            169,
-            210
+            179,
+            220
           ],
           "doc_head": "Toggle or explicitly set execution mode for a single skill."
         },
@@ -498,8 +538,8 @@
           "name": "apply_global_policy",
           "signature": "def apply_global_policy(policy: GlobalPolicyMode | str, skills: List[SkillEntity], platform: Optional[PlatformType | str]=None, config_path: Optional[Path | str]=None) -> GlobalPolicyChangedEvent",
           "lines": [
-            213,
-            310
+            223,
+            320
           ],
           "doc_head": "Apply global execution policy across skills (ALL_RESIDENT, ALL_ON_DEMAND, or CUSTOM)."
         }
@@ -618,7 +658,7 @@
       ]
     },
     "src/skill_manager/core/scanner.py": {
-      "sha256": "sha256:074a5b2b1a7dbbd96ac346eee1b8b0c8d0e7f1a89912409577a2f68ebff1704f",
+      "sha256": "sha256:a21c2341a4ff64c75a10d9450e84a4e07b5fd0b30f6dc16d3b891e84d91149c9",
       "symbols": [
         {
           "kind": "function",
@@ -646,7 +686,7 @@
           "signature": "def scan_directory_tree(root_dir: Path, platform: PlatformType, max_depth: int=3, visited_realpaths: Optional[Set[str]]=None) -> Iterator[SkillEntity]",
           "lines": [
             141,
-            210
+            213
           ],
           "doc_head": "Walk directory using os.scandir with depth limit and circular symlink protection."
         },
@@ -655,8 +695,8 @@
           "name": "scan_skills",
           "signature": "def scan_skills(platform: PlatformType=PlatformType.ALL, custom_paths: Optional[List[str]]=None, max_depth: int=3, config: Optional[AppConfig]=None) -> ScanResult",
           "lines": [
-            213,
-            268
+            216,
+            275
           ],
           "doc_head": "Scan all designated local paths and gather SkillEntity records."
         }

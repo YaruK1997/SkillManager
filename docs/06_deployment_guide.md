@@ -4,7 +4,8 @@
 
 - **本機原生模式 (Native Execution)**：
   - 作業系統：Windows 10/11 (PowerShell 7 / CMD)、macOS 12+ (Zsh / Bash)、Linux (Ubuntu 20.04+ / Debian 12+)
-  - 套件管理與執行期：`uv >= 0.11`、Python `>= 3.15`、Git CLI `>= 2.30`
+  - 套件管理與執行期：Python `>= 3.11`（推薦搭配 `uv >= 0.11`）、Git CLI `>= 2.30`
+  - TUI 選配依賴：`pip install "skill-manager[tui]"`（或 `uv pip install "skill-manager[tui]"`）安裝 `textual>=0.80.0`；未安裝時核心 CLI 仍可正常運作。
 - **容器化部署模式 (Containerized Deployment)**：
   - Docker Engine `>= 24.0` (Docker Desktop 4.20+ / Docker CE)
   - Docker Compose `v2.20+`
@@ -23,7 +24,7 @@
    - 映像檔僅包含編譯後之 `/opt/python` 與 `/opt/venv`，維持極簡體積。
 
 ### 2.2 服務編排與資源隔離 (`docker-compose.yml`)
-- **服務名稱**：`skill-manager`（映像檔標籤：`skill-manager:0.3.0`）
+- **服務名稱**：`skill-manager`（映像檔標籤：`skill-manager:0.4.0`）
 - **網路隔離**：綁定專屬 Bridge 網路 `skill-net`。
 - **跨平台本機專案與技能目錄掛載 (Windows / macOS / Linux)**：
   - 掛載本機專案目錄至容器工作目錄：`.:/app`，使容器內得以直接讀取主機專案之工作流定義檔與設定。
@@ -118,4 +119,46 @@ docker compose down
 - [x] **服務編排與資源控制**：`docker-compose.yml` 配置獨立網路、Named Volume 與 128MB 記憶體上限。
 - [x] **容器啟動與健康檢查**：容器啟動無報錯，Healthcheck 探針回傳 `healthy`，`healthcheck` 端點回傳 200/Healthy（Version 0.2.0）。
 - [x] **一鍵部署腳本**：`deploy.ps1` 與 `deploy.sh` 實作自動建置、啟動、探針等待與終端驗證流程。
+
+---
+
+## 6. v0.4.0 雙軌發布、Marketplace 上架套件與健康探針實測
+
+### 6.1 Track A Marketplace 輕量版打包與獨立分支匯出
+
+- **輕量版構件目錄**：`distributions/marketplace/`（9 項必要檔案，總體積 ≤ 512 KB，零內部開發測試與 `docs/01_*` 殘留）。
+- **雙層保底啟動鏈 (`skills/skill-manager/scripts/sm.sh`)**：
+  1. 優先調用本機 `skill-manager` CLI 或 `uvx skill-manager`。
+  2. 無上述工具時自動退回零外部依賴之標準庫引擎 `skills/skill-manager/scripts/fallback_cli.py`（支援 `healthcheck`、`scan`、`audit`、`workflow-audit`）。
+- **隔離分支匯出 (`scripts/export_marketplace.sh`)**：
+  ```bash
+  # 乾跑檢核（不異動 refs/heads/marketplace）
+  bash scripts/export_marketplace.sh --sync-branch marketplace --dry-run
+
+  # 同步產出乾淨發布包至獨立 marketplace 分支
+  bash scripts/export_marketplace.sh --sync-branch marketplace
+  ```
+
+### 6.2 v0.4.0 連續 3 次健康探針實測紀錄 (`Live Healthcheck Probes`)
+
+- **本機主核心 CLI（3/3 PASSED）**：
+  ```json
+  {
+    "status": "healthy",
+    "code": 200,
+    "version": "0.4.0",
+    "python": "3.14.7"
+  }
+  ```
+- **Marketplace `sm.sh` ➔ `fallback_cli.py`（隔離 PATH，3/3 PASSED）**：
+  ```json
+  {
+    "status": "healthy",
+    "code": 200,
+    "version": "0.4.0",
+    "python": "3.14.7",
+    "engine": "fallback_stdlib"
+  }
+  ```
+- **容器建置與映像掃描環境備註**：本機驗證時 Docker Daemon 未啟動（且未安裝 `trivy` CLI），因此僅更新與驗證 `Dockerfile`（新增 `/home/appuser/.gemini/config/{skills,plugins}` 目錄與非 root `USER appuser`）及 `docker-compose.yml`（`skill-manager:0.4.0`），跳過實際 `docker compose build` 與容器內 `trivy image` 掃描；階段 4 靜態與金鑰掃描 (`run_stage4.py`) 已於更新 `Dockerfile` 後重跑並回傳 Exit Code `0`。
 - [x] **文件齊備**：`docs/06_deployment_guide.md` 與 `docs/07_changelog.md` 已完整更新。
