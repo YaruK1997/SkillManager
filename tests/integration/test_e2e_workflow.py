@@ -1,6 +1,10 @@
 """End-to-end integration workflow tests (R3 Acceptance & Regression)."""
 
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 from skill_manager.cli import app
@@ -69,4 +73,107 @@ def test_e2e_workflow_audit_and_auto_complete_lifecycle(temp_dir):
     assert "brainstorming" in comp_payload["completion_result"]["completed_skills"]
     assert (target_skills_dir / "brainstorming" / "SKILL.md").exists()
     assert (target_skills_dir / "systematic-debugging" / "SKILL.md").exists()
+
+
+@pytest.mark.r3
+def test_t_r3_v0_4_0_marketplace_fallback_and_export_e2e(tmp_path):
+    """T-R3-V4-E2E (Source: AC-19, AC-20, EC-19, EC-20, NFR-11, NFR-13):
+    E2E lifecycle for sm.sh -> fallback_cli.py (minimal PATH without skill-manager/uvx)
+    and clean export via scripts/export_marketplace.sh.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    sm_sh = repo_root / "distributions" / "marketplace" / "skills" / "skill-manager" / "scripts" / "sm.sh"
+    export_sh = repo_root / "scripts" / "export_marketplace.sh"
+
+    # Prepare isolated environment with ONLY python3 + /usr/bin:/bin (no skill-manager or uvx)
+    bin_dir = tmp_path / "isolated_bin"
+    bin_dir.mkdir()
+    py_link = bin_dir / "python3"
+    py_link.symlink_to(Path(sys.executable).resolve())
+
+    fake_home = tmp_path / "fake_home"
+    fake_home.mkdir()
+    env = {
+        "HOME": str(fake_home),
+        "PATH": f"{bin_dir}:/usr/bin:/bin",
+        "TERM": "dumb",
+    }
+
+    # Prepare parent index.md + local skill + workflow.md
+    skills_dir = tmp_path / "skills"
+    s1 = skills_dir / "demo-skill"
+    (s1 / "scripts").mkdir(parents=True)
+    (s1 / "references").mkdir(parents=True)
+    (skills_dir / "index.md").write_text("# Index\n## When to Use\n## Instructions\n", encoding="utf-8")
+    skill_md = s1 / "SKILL.md"
+    skill_md.write_text(
+        "---\nname: demo-skill\ndescription: Demo skill\nactivation: resident\n---\n"
+        "# Demo\n\n## When to Use\nNow.\n\n## Instructions\nRun.\n",
+        encoding="utf-8",
+    )
+    wf_file = tmp_path / "workflow.md"
+    wf_file.write_text("# Workflow\n- 綁定技能：demo-skill\n", encoding="utf-8")
+
+    def run_sm(*args: str) -> dict:
+        proc = subprocess.run(
+            ["bash", str(sm_sh), *args],
+            cwd=str(repo_root),
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        assert proc.returncode == 0, f"sm.sh {args} failed: stdout={proc.stdout}\nstderr={proc.stderr}"
+        return json.loads(proc.stdout)
+
+    # 1. healthcheck via zero-dep fallback_cli.py
+    hc = run_sm("healthcheck", "--format", "json")
+    assert hc["status"] == "healthy"
+    assert hc["code"] == 200
+    assert hc["version"] == "0.4.0"
+    assert hc.get("engine") == "fallback_stdlib"
+
+    # 2. scan via fallback_cli.py
+    sc = run_sm("scan", "--path", str(skills_dir), "--format", "json")
+    assert sc["summary"]["valid_skills"] == 1
+    assert sc["skills"][0]["name"] == "demo-skill"
+
+    # 3. audit via fallback_cli.py (exercises parent index.md auto-discovery)
+    au = run_sm("audit", "--target", str(s1), "--format", "json")
+    assert au.get("engine") == "fallback_stdlib"
+    assert au["is_compliant"] is True
+
+    # 4. workflow-audit via fallback_cli.py
+    wa = run_sm("workflow-audit", "--workflow", str(wf_file), "--target-dir", str(skills_dir), "--format", "json")
+    assert wa["total_required"] == 1
+    assert wa["installed_count"] == 1
+
+    # 5. Export marketplace package and verify exact 9 files, <= 512 KB, zero forbidden paths
+    out_dir = tmp_path / "exported_marketplace"
+    exp_proc = subprocess.run(
+        ["bash", str(export_sh), "--output", str(out_dir)],
+        cwd=str(repo_root),
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    assert exp_proc.returncode == 0, f"export failed: {exp_proc.stdout}\n{exp_proc.stderr}"
+
+    exported_files = sorted(p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file())
+    expected_files = sorted([
+        "LICENSE",
+        "README.md",
+        "assets/logo.svg",
+        "plugin.json",
+        "rules/AGENTS.md",
+        "skills/skill-manager/SKILL.md",
+        "skills/skill-manager/references/commands.md",
+        "skills/skill-manager/scripts/fallback_cli.py",
+        "skills/skill-manager/scripts/sm.sh",
+    ])
+    assert exported_files == expected_files
+    total_size = sum((out_dir / rel).stat().st_size for rel in exported_files)
+    assert total_size <= 512 * 1024
+    for forbidden in ("src", "tests", "docs", ".git", "pyproject.toml"):
+        assert not (out_dir / forbidden).exists()
 

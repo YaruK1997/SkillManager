@@ -220,3 +220,31 @@ R3 負責驗證跨模組端到端（End-to-End）整合流程、乾淨環境全�
    - 任何測試失敗必須遵循「最小重現測試 → 定位根因 → 最小修復 → 重跑驗證」閉環。
    - 同一問題修復 **3 次仍失敗**：立即停止自動重試，彙整根因與嘗試紀錄升級請示使用者。
    - 若修復涉及架構變更（影響 ≥ 3 個模組）或推翻 `docs/01_spec.md` 規格，必須退回階段 1 或階段 2 重新對齊。
+
+---
+
+## 7. v0.4.0 雙軌架構測試計畫與閘門基準 (Track 0 + Track A)
+
+### 7.1 `gates.yml` 量化通過門檻
+
+| 閘門指標 | 設定門檻 (`gates.yml`) | 適用範圍 |
+| :--- | :---: | :--- |
+| 全域行覆蓋率 (`stage3b.coverage.line_min`) | ≥ 80% | `src/skill_manager/` 全域原始碼 |
+| 核心模組覆蓋率 (`stage3b.coverage.core_min`) | ≥ 90% | `src/skill_manager/core/` 全部模組 |
+| 邊界情境對應率 (`stage3b.ec_mapping_min`) | 100% | `docs/01_spec.md` 全部 `EC-01`–`EC-21`（扣除未實作編號） |
+| R3 防抖連續執行 (`stage3b.r3.runs`) | 2 次 | 連續執行結果須 100% 一致，0 Flaky Test |
+| W4 獨立審查阻擋項 (`stage3b.review.block_on`) | `Critical`, `Important` = 0 | `.scratch/review/review_result.json` |
+
+### 7.2 v0.4.0 增量單元與端到端測試盤點 (`AC-15`~`AC-20`, `EC-15`~`EC-21`, `NFR-11`~`NFR-14`)
+
+| 測試腳本 | 涵蓋規格與邊界 ID | 測試目標與驗證重點 |
+| :--- | :--- | :--- |
+| `tests/unit/test_packaging_v4.py` | `AC-15`, `EC-18` | 驗證 `pyproject.toml` 升版 `0.4.0`、`requires-python >= 3.11` 與 `[tui]` 選配依賴隔離。 |
+| `tests/unit/test_config.py` | `AC-16`, `EC-15`, `EC-16` | 驗證 Antigravity `~/.gemini/config/skills` & `plugins` 預設路徑、缺失目錄容錯與工作區向上 10 層探索上限。 |
+| `tests/unit/test_scanner.py` | `AC-16`, `EC-21` | 驗證全域與工作區掃描、權限不足 (`PermissionError`) 安全跳過並輸出 `ACCESS_DENIED`。 |
+| `tests/unit/test_cli_mode.py` | `AC-15`, `AC-17`, `EC-17`, `EC-18` | 驗證 `--policy restore_last` 別名、跨平台語意附註、TOML Key 引號跳脫、缺 `textual` 降級、家用環境隔離。 |
+| `tests/unit/test_indexer.py` | `AC-18`, `EC-17` | 驗證未傳 `index_path` 時父/祖父目錄 `index.md` 自動回退與損毀結構安全退回預設。 |
+| `tests/unit/test_marketplace_plugin.py` | `AC-19`, `EC-20`, `NFR-11`, `NFR-12` | 驗證 `distributions/marketplace/` 9 項構件齊全、`sm.sh` 雙層保底鏈、`fallback_cli.py` 零外部依賴與 200 技能 ≤ 500ms 基準。 |
+| `tests/unit/test_export_marketplace.py` | `AC-20`, `EC-15`, `EC-19`, `NFR-13`, `NFR-14` | 驗證淨化匯出體積 ≤ 512 KB、禁入開發資產攔截與 `--sync-branch marketplace --dry-run` 隔離機制。 |
+| `tests/integration/test_e2e_workflow.py` | `R3` (`AC-19`, `AC-20`, `EC-19`, `EC-20`, `NFR-11`, `NFR-13`) | 端到端驗證無 `skill-manager`/`uvx` 下 `sm.sh` -> `fallback_cli.py` (`healthcheck`, `scan`, `audit`, `workflow-audit`) 及 `export_marketplace.sh` 潔淨輸出。 |
+
