@@ -1,10 +1,10 @@
 {
   "workflow_version": "2.0.0",
   "project_version": "v0.4.0",
-  "current_stage": "STAGE_2",
+  "current_stage": "STAGE_3A",
   "human_gates": {
     "stage1_spec_dag_approved": true,
-    "stage2_impl_review_approved": false
+    "stage2_impl_review_approved": true
   },
   "tasks": [
     {

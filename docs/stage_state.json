@@ -1,18 +1,18 @@
 {
   "schema_version": "2.0.0",
-  "current_stage": "STAGE_2",
-  "updated_at": "2026-12-06T11:10:00+00:00",
+  "current_stage": "STAGE_3A",
+  "updated_at": "2026-12-06T11:56:00+00:00",
   "human_gates": {
     "stage1_spec_dag_approved": true,
-    "stage2_impl_review_approved": false
+    "stage2_impl_review_approved": true
   },
   "task_states": {
-    "T-S2-V4-01-DEPS": "PENDING",
-    "T-S2-V4-02-CONFIG-PATHS": "PENDING",
-    "T-S2-V4-04-INDEXER-FALLBACK": "PENDING",
-    "T-S2-V4-03-CLI-POLICY": "PENDING",
-    "T-S2-V4-05-MARKETPLACE-PKG": "PENDING",
-    "T-S2-V4-06-EXPORT-BRANCH": "PENDING"
+    "T-S2-V4-01-DEPS": "COMPLETED",
+    "T-S2-V4-02-CONFIG-PATHS": "COMPLETED",
+    "T-S2-V4-04-INDEXER-FALLBACK": "COMPLETED",
+    "T-S2-V4-03-CLI-POLICY": "COMPLETED",
+    "T-S2-V4-05-MARKETPLACE-PKG": "COMPLETED",
+    "T-S2-V4-06-EXPORT-BRANCH": "COMPLETED"
   },
   "stage3b_counters": {
     "total_repair_loops": 0,

@@ -92,7 +92,89 @@
 ```markdown
 審核項目：SkillManager v0.3.0 階段 2 實作完整度與架構審核
 審核基準：符合 docs/01_spec.md 第 13 節審核基準表
-簽核狀態：[ ] Approved (放行進入階段 3A)   [ ] Rejected (退回修訂)
+簽核狀態：[x] Approved (放行進入階段 3A)   [ ] Rejected (退回修訂)
+審核人：使用者 (User)
+審核意向：確認放行請回覆「Approved」或「Proceed」
+```
+
+---
+
+# SkillManager v0.4.0 階段 2 審核彙整報告 (Human Gate 2 Review Package)
+
+> 本階段檢驗範圍涵蓋 Track 0（核心共享層優化與跨平台路徑修正）與 Track A（Marketplace 上架輕量版套件與隔離分支匯出腳本），所有變更已完成 Git Worktree 隔離開發並整合至 `dev` 分支，同步整理架構文件 (`docs/02_architecture.md`)。
+
+---
+
+## 1. 變更摘要與 Worktree 整合紀錄 (`dev` 分支)
+
+| 任務 ID | 分支 / 合併提交 (SHA) | 核心產出摘要 | 模組檢查結果 |
+| :--- | :--- | :--- | :--- |
+| **T-S2-V4-01-DEPS** | `fac77e8` / 合併 `5fb1a1b` | 放寬 `requires-python >= 3.11`、升版 `0.4.0`、將 `textual` 移至 `[tui]` 選配；新增 `test_packaging_v4.py` | 3 passed (Worktree) |
+| **T-S2-V4-04-INDEXER-FALLBACK** | `0afdf4c` / 合併 `a0f3d19` | `indexer.py` 新增 `_discover_parent_index_path()` 支援父/祖父層 `index.md` 自動回退 | 10 passed (Worktree) |
+| **T-S2-V4-02-CONFIG-PATHS** | `7c5b9cf` / 合併 `0075c22` | 新增 Antigravity `~/.gemini/config/skills` & `plugins`、向上 10 層工作區探索與 `ALL` 推斷 | 20 passed (Worktree) |
+| **T-S2-V4-03-CLI-POLICY** | `1090433` / 合併 `14a4e3d` | `restore_last -> custom` 別名、`PLATFORM_SEMANTICS_NOTE`、缺 `[tui]` 時轉義提示與 Help 降級 | 12 passed (Worktree) |
+| **T-S2-V4-05-MARKETPLACE-PKG** | `3edc3bb` / 合併 `8d5a6b6` | 建立 `distributions/marketplace/` 9 項套件構件與零依賴雙層保底鏈 (`sm.sh` -> `fallback_cli.py`) | 6 passed (含 200-skill ≤500ms) |
+| **T-S2-V4-06-EXPORT-BRANCH** | `4ac6842` / 合併 `5a08314` | 建立 `scripts/export_marketplace.sh` 與隔離式 `--sync-branch marketplace` 同步機制 | 5 passed (Worktree) |
+| **回歸隔離與 TOML 修正** | `faec4fd` | 修正 `save_config_toml` Key 引號跳脫、隔離 `test_cli_mode.py` / `conftest.py` 測試環境與 macOS symlink 解析 | 162 passed, 0 failed |
+
+---
+
+## 2. 階段 2 四維度檢查清單
+
+### 維度 1：功能實作與規格對齊 (`AC-15` ~ `AC-20`)
+
+| 驗收項目 | 規格要求摘要 (`docs/01_spec.md` 第 14–16 節) | 實作覆蓋與驗證位置 | 檢驗狀態 |
+| :--- | :--- | :--- | :--- |
+| **AC-15** | `requires-python >= 3.11`、`textual` 移入 `[tui]`、缺 `textual` 執行 `tui` 報提示碼 1，根命令退回 Help 碼 0，`healthcheck` 版本為 `0.4.0`。 | `pyproject.toml`, `__init__.py`, `cli.py`, `test_packaging_v4.py`, `test_cli_mode.py` | **PASS** |
+| **AC-16** | `ALL` 掃描納入 `~/.gemini/config/skills`、`plugins` 與向上 `.agents/skills` 等工作區路徑。 | `config.py`, `scanner.py`, `test_config.py`, `test_scanner.py` | **PASS** |
+| **AC-17** | `mode --policy restore_last`（及 `custom`）還原快照，且輸出附帶 `platform_semantics_note`。 | `cli.py:mode`, `cli.py:PLATFORM_SEMANTICS_NOTE`, `test_cli_mode.py` | **PASS** |
+| **AC-18** | 未指定 `index_path` 時自動探測父/祖父目錄 `index.md` 作為結構模板。 | `core/indexer.py:_discover_parent_index_path`, `test_indexer.py` | **PASS** |
+| **AC-19** | `distributions/marketplace/` 含 9 項完整構件，且 `sm.sh` 雙層保底至零依賴 `fallback_cli.py`。 | `distributions/marketplace/**`, `test_marketplace_plugin.py` | **PASS** |
+| **AC-20** | `export_marketplace.sh` 乾淨匯出並支援孤立 `marketplace` 分支同步，總包體積 ≤ 512 KB。 | `scripts/export_marketplace.sh`, `test_export_marketplace.py` | **PASS** |
+
+---
+
+### 維度 2：邊界與安全防護檢驗 (`EC-15` ~ `EC-21`)
+
+| 邊界案例 | 預期防禦與降級行為 | 實作確認 | 檢驗狀態 |
+| :--- | :--- | :--- | :--- |
+| **EC-15** | 缺少工作區/Plugins/必要匯出構件或夾帶禁用開發檔案時安全跳過或報錯中止。 | `config.py`, `export_marketplace.sh`, `test_export_marketplace.py` | **PASS** |
+| **EC-16** | 工作區向上探索嚴格限制最多 10 層，超過第 10 層不再納入。 | `config.py:discover_workspace_skill_paths`, `test_config.py` | **PASS** |
+| **EC-17** | 策略參數大小寫不敏感，無效策略回傳退出碼 `2`；自動探測到損毀 `index.md` 安全退回預設。 | `cli.py`, `indexer.py`, `test_cli_mode.py`, `test_indexer.py` | **PASS** |
+| **EC-18** | 缺 `textual` 且 `tui` 子命令執行時顯示完整安裝指令提示。 | `cli.py` (`\[tui]` Rich 轉義修復), `test_cli_mode.py` | **PASS** |
+| **EC-19** | `--sync-branch marketplace --dry-run` 不異動任何 Ref；實際分支匯出不污染 `dev`/`main`。 | `scripts/export_marketplace.sh`, `test_export_marketplace.py` | **PASS** |
+| **EC-20** | 雙層保底路徑探測在無 `skill-manager`/`uvx` 時無縫交由 `fallback_cli.py` 完成執行。 | `distributions/marketplace/scripts/sm.sh`, `test_marketplace_plugin.py` | **PASS** |
+| **EC-21** | 掃描遇到權限不足目錄記錄 `ACCESS_DENIED` 並安全跳過，不致崩潰。 | `scanner.py`, `test_scanner.py` | **PASS** |
+
+---
+
+### 維度 3：NFR 與架構分層 (`NFR-11` ~ `NFR-14`)
+
+| 非功能需求 | 標準規範 | 實作驗證 | 檢驗狀態 |
+| :--- | :--- | :--- | :--- |
+| **NFR-11 (零依賴保底)** | `fallback_cli.py` 僅使用 Python 3.11+ 標準庫且不依賴第三方套件。 | AST/Import 驗證與獨立執行測試 (`test_marketplace_plugin.py`)。 | **PASS** |
+| **NFR-12 (效能基準)** | `fallback_cli.py scan` 於 200 個技能目錄內完成掃描耗時 ≤ 500ms。 | `test_marketplace_plugin.py` benchmark 實測通過。 | **PASS** |
+| **NFR-13 (精簡體積)** | 上架匯出包淨化後總體積 ≤ 512 KB，禁止含 `src/`, `tests/`, `.git/`, `docs/01_*` 等開發資產。 | `test_export_marketplace.py` 體積與禁入清單驗證通過。 | **PASS** |
+| **NFR-14 (分支與環境隔離)** | 發布分支與測試執行皆不得污染 `dev`/`main` 工作樹與真實使用者 `~/.config/skill-manager/config.toml`。 | 已驗證測試後真實家目錄無殘留 (`CONFIG_CHECK:ABSENT`)；`export_marketplace.sh --dry-run` 無新建分支。 | **PASS** |
+
+---
+
+### 維度 4：全量回歸與匯出實測紀錄
+
+- **單元測試全量執行**：`PYTHONPATH=src .scratch/venv-mac/bin/pytest tests/unit -v` -> **162 passed, 0 failed**（費時 `11.48s`）。
+- **環境零殘留驗證**：執行測試後確認真實使用者路徑 `~/.config/skill-manager/config.toml` 未被建立；先前未隔離測試誤改之家目錄技能檔案與暫存設定亦已全數還原並透過 `conftest.py` / `test_cli_mode.py` 隔離保護。
+- **上架匯出乾跑驗證**：`bash scripts/export_marketplace.sh --sync-branch marketplace --dry-run` 輸出 `[DRY-RUN] Verified clean branch tree for refs/heads/marketplace (branch ref untouched).`，退出碼 `0`，且 `refs/heads/marketplace` 尚未寫入 Ref。
+
+---
+
+## 3. 人工閘門 2 (Human Gate 2) 簽核確認
+
+依據工作流規範，請使用者確認審核結果。簽核通過後，系統將提交階段 2 審核文件並推進至階段 3A／3B／4／5（測試計畫、功能驗證、安全審計與 `marketplace` 分支同步交付）：
+
+```markdown
+審核項目：SkillManager v0.4.0 階段 2 實作完整度與架構審核
+審核基準：符合 docs/01_spec.md 第 14–18 節規格與審核基準表
+簽核狀態：[x] Approved (放行進入階段 3A)   [ ] Rejected (退回修訂)
 審核人：使用者 (User)
 審核意向：確認放行請回覆「Approved」或「Proceed」
 ```
