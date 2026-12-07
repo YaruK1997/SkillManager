@@ -16,7 +16,11 @@ COPY src/ ./src/
 RUN uv venv /opt/venv --python 3.15 && \
     uv pip install --python /opt/venv/bin/python setuptools wheel && \
     uv pip install --python /opt/venv/bin/python pyyaml --no-build-isolation && \
-    uv pip install --python /opt/venv/bin/python --no-cache .
+    uv pip install --python /opt/venv/bin/python --no-cache . && \
+    uv pip uninstall --python /opt/venv/bin/python setuptools wheel && \
+    rm -rf /opt/python/*/lib/python*/site-packages/pip* \
+           /opt/python/*/lib/python*/ensurepip \
+           /opt/python/*/bin/pip*
 
 # ==============================================================================
 # Stage 2: Runtime (Minimal non-root execution image)
@@ -24,6 +28,7 @@ RUN uv venv /opt/venv --python 3.15 && \
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update && \
+    apt-get upgrade -y && \
     apt-get install -y --no-install-recommends git ca-certificates && \
     rm -rf /var/lib/apt/lists/* && \
     groupadd -g 1000 appgroup && \
