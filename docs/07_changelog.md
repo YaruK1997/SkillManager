@@ -4,6 +4,29 @@
 
 ---
 
+## [0.4.0] - 2026-12-07
+
+### Added (新增功能)
+- **Track A：Marketplace 上架輕量版套件 (`distributions/marketplace/`) (FR-19, AC-19, NFR-11, NFR-12)**：
+  - 建立完整 9 項上架構件：`plugin.json`、`README.md`、`LICENSE`、`assets/logo.svg`、`rules/AGENTS.md`、`skills/skill-manager/SKILL.md`、`skills/skill-manager/references/commands.md`、`skills/skill-manager/scripts/sm.sh`、`skills/skill-manager/scripts/fallback_cli.py`。
+  - 實作雙層保底執行鏈：`sm.sh` 優先嘗試 `skill-manager` / `uvx`，缺裝時無縫切換至純 Python 3.11+ 標準庫零依賴引擎 `fallback_cli.py`（支援唯讀 `healthcheck`、`scan`、`audit`、`workflow-audit`，200 個技能掃描 ≤ 500ms）。
+- **隔離式 Marketplace 分支淨化匯出腳本 (`scripts/export_marketplace.sh`) (FR-20, AC-20, EC-19, NFR-13, NFR-14)**：
+  - 支援 `--output` 淨化打包與 `--sync-branch marketplace`（含 `--dry-run` 驗證與 `git update-ref` 明確錯誤碼 2 防護），強制檢核總體積 ≤ 512 KB 且零開發資產/測試/內部文件洩漏至發布分支。
+- **Antigravity 全域路徑與工作區向上探索 (`config.py`, `scanner.py`) (FR-16, AC-16, EC-16)**：
+  - 納入 `~/.gemini/config/skills` 與 `~/.gemini/config/plugins`，實作 `discover_workspace_skill_paths()` 向上最多 10 層探測 `.agents/.agent/_agents/_agent/skills`；修正 `scan_directory_tree()` 於遇到含 `plugin.json` 的容器目錄時仍繼續向下掃描 `skills/` 子目錄。
+- **父/祖父層 `index.md` 自動回退 (`core/indexer.py`) (FR-18, AC-18, EC-17)**：
+  - 未顯式傳入 `--index` 時自動探索上兩層目錄之 `index.md` 模板，自動探測損毀檔案則安全退回預設規範並警告。
+
+### Changed & Fixed (變更與修復)
+- **核心與 TUI 依賴解耦 (`pyproject.toml`, `cli.py`) (FR-15, AC-15, EC-18)**：
+  - 放寬 `requires-python >= 3.11`，將 `textual>=0.80.0` 移至 `[project.optional-dependencies].tui` 選配，補齊 `_has_tty()`、`\[tui]` Rich 字串轉義提示與無 TTY 安全降級。
+- **策略別名與跨平台說明 (`cli.py`, `mode_controller.py`) (FR-17, AC-17, EC-17)**：
+  - `--policy restore_last`（不分大小寫）映射至 `custom` 快照還原並於輸出附帶 `platform_semantics_note`；`save_config_toml()` 新增 `_format_toml_key()` 引號跳脫，避免含 `.` 的 Plugin ID 損壞 TOML 結構。
+- **測試隔離與回歸修復 (`tests/conftest.py`, `tests/unit/test_cli_mode.py`, `tests/integration/test_e2e_workflow.py`)**：
+  - 全域隔離 `get_default_config_path` 與 `Path.home()` 防止單測污染使用者真實目錄，解析 `temp_dir` macOS symlink；通過階段 3B R1–R3 確定性閘門 (`Exit Code 0`，全域覆蓋率 `84.76%`、核心模組 `90.63%`) 與階段 4 資安合規掃描 (`Exit Code 0`，0 阻擋弱點與 0 金鑰洩漏)。
+
+---
+
 ## [0.3.0] - 2026-11-13
 
 ### Added (新增功能)

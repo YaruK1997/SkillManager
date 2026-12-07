@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-07T05:11:44+00:00",
+  "updated_at": "2026-12-07T05:21:37+00:00",
   "files": {
     "src/skill_manager/__init__.py": {
       "sha256": "sha256:4fc0cf141863936d04fcbc602159a5ed6bfefba60b53c62b3fcf8a2cca4aeaff",
       "symbols": []
     },
     "src/skill_manager/cli.py": {
-      "sha256": "sha256:cf24df7f0fc1d99472fd89adbb3b5edb809a427079aa7b8a41ac531c1fdd8e22",
+      "sha256": "sha256:299203d04e4b682fd49ff867201e295de43995d3c88d1f0219f55c60c5adebde",
       "symbols": [
         {
           "kind": "function",
@@ -75,7 +75,7 @@
           "signature": "def complete(target: str=typer.Option(..., '--target', '-t', help='Target skill directory path'), index: Optional[str]=typer.Option(None, '--index', '-i', help='index.md specification path'), dry_run: bool=typer.Option(True, '--dry-run/--no-dry-run', help='Whether to simulate changes without disk write'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
             244,
-            288
+            285
           ],
           "doc_head": "Auto-complete missing SKILL.md sections and subdirectories based on index.md."
         },
@@ -84,8 +84,8 @@
           "name": "track",
           "signature": "def track(action: str=typer.Argument(..., help='Action: status, upgrade, or rollback'), target: str=typer.Option(..., '--target', '-t', help='Target skill directory path'), ref: Optional[str]=typer.Option(None, '--ref', help='Target git ref or commit SHA'), force: bool=typer.Option(False, '--force', help='Force upgrade even if uncommitted changes exist'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            292,
-            334
+            289,
+            331
           ],
           "doc_head": "Track, upgrade, or roll back skill versions."
         },
@@ -94,8 +94,8 @@
           "name": "config",
           "signature": "def config(action: str=typer.Argument('show', help='Action: show'), config_file: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            338,
-            362
+            335,
+            359
           ],
           "doc_head": "Manage and inspect SkillManager configuration (FR-05)."
         },
@@ -104,8 +104,8 @@
           "name": "workflow_audit_cmd",
           "signature": "def workflow_audit_cmd(workflow: Optional[str]=typer.Option(None, '--workflow', '-w', help='Workflow specification file path (default: auto-detected workflow.md)'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), target_dir: Optional[str]=typer.Option(None, '--target-dir', '-t', help='Directory where missing skills will be installed/created'), sources: Optional[List[str]]=typer.Option(None, '--source', '-s', help='Candidate directories to copy existing skills from'), auto_complete: bool=typer.Option(False, '--auto-complete', '-a', help='Automatically complete missing or incomplete skills'), dry_run: bool=typer.Option(True, '--dry-run/--no-dry-run', help='Whether to simulate changes without disk write'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'))",
           "lines": [
-            366,
-            466
+            363,
+            463
           ],
           "doc_head": "Audit installed skills against current workflow requirements and optionally auto-complete."
         },
@@ -114,8 +114,8 @@
           "name": "healthcheck",
           "signature": "def healthcheck(format: str=typer.Option('json', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            470,
-            487
+            467,
+            484
           ],
           "doc_head": "Execute system health check probe for container and runtime readiness."
         },
@@ -124,8 +124,8 @@
           "name": "mode",
           "signature": "def mode(skill: Optional[str]=typer.Argument(None, help='Target skill directory path or name'), set_mode: Optional[str]=typer.Option(None, '--set', '-s', help='Target mode: resident or on_demand'), policy: Optional[str]=typer.Option(None, '--policy', help='Global policy: all_resident, all_on_demand, custom, restore_last'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            491,
-            625
+            488,
+            622
           ],
           "doc_head": "Inspect or toggle skill execution mode and apply global policy (FR-07, FR-08, FR-13, FR-17)."
         },
@@ -134,8 +134,8 @@
           "name": "tui",
           "signature": "def tui(ctx: typer.Context, no_tui: bool=typer.Option(False, '--no-tui', help='Disable TUI and fallback to CLI output'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'))",
           "lines": [
-            629,
-            660
+            626,
+            657
           ],
           "doc_head": "Launch interactive Textual TUI dashboard (FR-10, FR-13, EC-11)."
         }
@@ -658,7 +658,7 @@
       ]
     },
     "src/skill_manager/core/scanner.py": {
-      "sha256": "sha256:236a65182f571916e774df215486bef4a5b16a195ec14bb71e2a173cd76321ac",
+      "sha256": "sha256:a21c2341a4ff64c75a10d9450e84a4e07b5fd0b30f6dc16d3b891e84d91149c9",
       "symbols": [
         {
           "kind": "function",
@@ -686,7 +686,7 @@
           "signature": "def scan_directory_tree(root_dir: Path, platform: PlatformType, max_depth: int=3, visited_realpaths: Optional[Set[str]]=None) -> Iterator[SkillEntity]",
           "lines": [
             141,
-            210
+            213
           ],
           "doc_head": "Walk directory using os.scandir with depth limit and circular symlink protection."
         },
@@ -695,8 +695,8 @@
           "name": "scan_skills",
           "signature": "def scan_skills(platform: PlatformType=PlatformType.ALL, custom_paths: Optional[List[str]]=None, max_depth: int=3, config: Optional[AppConfig]=None) -> ScanResult",
           "lines": [
-            213,
-            272
+            216,
+            275
           ],
           "doc_head": "Scan all designated local paths and gather SkillEntity records."
         }

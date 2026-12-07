@@ -43,6 +43,8 @@ WORKDIR /app
 
 RUN mkdir -p /home/appuser/.claude/skills \
              /home/appuser/.gemini/antigravity/skills \
+             /home/appuser/.gemini/config/skills \
+             /home/appuser/.gemini/config/plugins \
              /home/appuser/.codex/skills \
              /home/appuser/.cursor/skills && \
     chown -R appuser:appgroup /home/appuser /app
