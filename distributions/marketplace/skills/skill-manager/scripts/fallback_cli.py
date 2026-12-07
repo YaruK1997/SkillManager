@@ -320,6 +320,7 @@ def _scan_skills(
         "engine": ENGINE_TAG,
         "skills": deduped,
         "summary": {
+            "total_scanned": scanned_dirs,
             "total_scanned_dirs": scanned_dirs,
             "valid_skills": valid_count,
             "invalid_skills": len(deduped) - valid_count,

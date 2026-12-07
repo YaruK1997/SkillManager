@@ -262,9 +262,6 @@ def complete(
     except PermissionError as pe:
         err_console.print(f"[bold red]ACCESS_DENIED:[/bold red] {pe}")
         raise typer.Exit(code=5)
-    except PermissionError as pe:
-        err_console.print(f"[bold red]{pe}[/bold red]")
-        raise typer.Exit(code=5)
 
     data = {
         "success": success,

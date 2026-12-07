@@ -273,14 +273,20 @@ if [ -n "$SYNC_BRANCH" ]; then
                 GIT_COMMITTER_NAME="$AUTHOR_NAME" GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL" \
                 git commit-tree "$TREE_OID" -p "$OLD_OID" -m "$COMMIT_MSG"
             )
-            git update-ref "$BRANCH_REF" "$NEW_COMMIT" "$OLD_OID"
+            if ! git update-ref "$BRANCH_REF" "$NEW_COMMIT" "$OLD_OID"; then
+                printf '%s\n' "EXPORT_VALIDATION_FAILED: Unable to update branch ref '$BRANCH_REF'." >&2
+                exit 2
+            fi
         else
             NEW_COMMIT=$(
                 GIT_AUTHOR_NAME="$AUTHOR_NAME" GIT_AUTHOR_EMAIL="$AUTHOR_EMAIL" \
                 GIT_COMMITTER_NAME="$AUTHOR_NAME" GIT_COMMITTER_EMAIL="$AUTHOR_EMAIL" \
                 git commit-tree "$TREE_OID" -m "$COMMIT_MSG"
             )
-            git update-ref "$BRANCH_REF" "$NEW_COMMIT" "0000000000000000000000000000000000000000"
+            if ! git update-ref "$BRANCH_REF" "$NEW_COMMIT" "0000000000000000000000000000000000000000"; then
+                printf '%s\n' "EXPORT_VALIDATION_FAILED: Unable to create branch ref '$BRANCH_REF'." >&2
+                exit 2
+            fi
         fi
         printf 'Synced clean marketplace package to local branch %s (%s)\n' "$SYNC_BRANCH" "$NEW_COMMIT"
     fi

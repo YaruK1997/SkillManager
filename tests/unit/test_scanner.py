@@ -113,8 +113,10 @@ def test_t_r1_ac_16_scan_antigravity_config_plugins_and_workspace(temp_dir, monk
     s1.mkdir(parents=True)
     (s1 / "SKILL.md").write_text("---\nname: s1\ndescription: Global config skill\n---\n", encoding="utf-8")
 
-    s2 = fake_home / ".gemini" / "config" / "plugins" / "my-plug" / "skills" / "s2"
+    plug_dir = fake_home / ".gemini" / "config" / "plugins" / "my-plug"
+    s2 = plug_dir / "skills" / "s2"
     s2.mkdir(parents=True)
+    (plug_dir / "plugin.json").write_text('{"name": "my-plug", "version": "0.4.0"}', encoding="utf-8")
     (s2 / "SKILL.md").write_text("---\nname: s2\ndescription: Plugin skill\n---\n", encoding="utf-8")
 
     monkeypatch.setattr(Path, "home", lambda: fake_home)

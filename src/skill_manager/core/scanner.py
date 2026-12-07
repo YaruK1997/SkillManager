@@ -159,11 +159,12 @@ def scan_directory_tree(
         if not root_dir.exists() or not root_dir.is_dir():
             return
 
-        # Check if the root directory itself is a skill
+        # Check if the root directory itself is a skill (still descend if it is a plugin container)
         self_skill = inspect_single_skill(root_dir, platform)
         if self_skill:
             yield self_skill
-            return
+            if self_skill.has_skill_md and not (root_dir / "skills").is_dir():
+                return
 
         # Queue of (current_dir, current_depth)
         queue: List[Tuple[Path, int]] = [(root_dir, 1)]
@@ -188,14 +189,16 @@ def scan_directory_tree(
                             # Circular symlink protection check
                             real_entry = str(entry_path.resolve())
                             if real_entry in visited_realpaths:
+                                if entry_path.is_symlink():
+                                    sys.stderr.write(f"[WARN] Circular symlink detected at {entry_path}, skipping.\n")
                                 continue
                             visited_realpaths.add(real_entry)
 
-                            # Test if entry is a skill
+                            # Test if entry is a skill; still descend into plugin/skills containers
                             skill = inspect_single_skill(entry_path, platform)
                             if skill:
                                 yield skill
-                            elif depth < max_depth:
+                            if (not skill or not skill.has_skill_md or (entry_path / "skills").is_dir()) and depth < max_depth:
                                 queue.append((entry_path, depth + 1))
                         except (PermissionError, FileNotFoundError):
                             continue
