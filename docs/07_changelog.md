@@ -24,6 +24,8 @@
   - `--policy restore_last`（不分大小寫）映射至 `custom` 快照還原並於輸出附帶 `platform_semantics_note`；`save_config_toml()` 新增 `_format_toml_key()` 引號跳脫，避免含 `.` 的 Plugin ID 損壞 TOML 結構。
 - **測試隔離與回歸修復 (`tests/conftest.py`, `tests/unit/test_cli_mode.py`, `tests/integration/test_e2e_workflow.py`)**：
   - 全域隔離 `get_default_config_path` 與 `Path.home()` 防止單測污染使用者真實目錄，解析 `temp_dir` macOS symlink；通過階段 3B R1–R3 確定性閘門 (`Exit Code 0`，全域覆蓋率 `84.76%`、核心模組 `90.63%`) 與階段 4 資安合規掃描 (`Exit Code 0`，0 阻擋弱點與 0 金鑰洩漏)。
+- **容器安全加固與實測 (`Dockerfile`, `deploy.sh`, `docs/06_deployment_guide.md`)**：
+  - Runtime 層加入 `apt-get upgrade -y` 並於 Builder 層安裝完成後清理建置期 `setuptools`/`wheel`/`pip`/`ensurepip`；通過 `deploy.sh` 實測建置 `skill-manager:0.4.0`（`491MB`，非 root `appuser`）、3 次容器健康探針 (`200 / healthy`)，且 Trivy 掃描降至 **0 項可修復 CRITICAL/HIGH**。
 
 ---
 
