@@ -16,6 +16,40 @@ DEFAULT_REQUIRED_FIELDS = ["name", "description"]
 DEFAULT_REQUIRED_SECTIONS = ["When to Use", "Instructions"]
 DEFAULT_RECOMMENDED_DIRS = ["scripts", "references"]
 
+CANONICAL_STANDARD_SECTIONS = ("When to Use", "Instructions", "Overview", "Examples", "References")
+
+DIR_META_HEADINGS = {
+    "recommended directories",
+    "required directories",
+    "directory structure",
+    "建議目錄",
+    "必要目錄",
+    "目錄結構",
+}
+
+FIELD_META_HEADINGS = {
+    "required fields",
+    "frontmatter",
+    "必要欄位",
+}
+
+META_HEADINGS_ALL = DIR_META_HEADINGS | FIELD_META_HEADINGS | {
+    "required structure",
+    "metadata",
+    "specification",
+    "schema",
+    "前置資訊",
+    "規格說明",
+}
+
+SECTION_SYNONYM_GROUPS: List[Set[str]] = [
+    {"when to use", "使用時機", "適用情境"},
+    {"instructions", "操作指南", "執行步驟", "使用說明"},
+    {"overview", "概覽", "總覽", "簡介"},
+    {"examples", "範例", "使用範例"},
+    {"references", "參考資料", "參考"},
+]
+
 
 class IndexSchemaError(Exception):
     """Raised when index.md is invalid or cannot be parsed."""
@@ -31,43 +65,149 @@ def strip_markdown_code_blocks(text: str) -> str:
     return cleaned
 
 
+def _clean_heading_title(raw_title: str) -> str:
+    t = re.sub(r"\*\*([^*]+)\*\*", r"\1", raw_title)
+    t = re.sub(r"\*([^*]+)\*", r"\1", t)
+    t = re.sub(r"`([^`]+)`", r"\1", t)
+    t = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", t)
+    return t.strip()
+
+
 def extract_markdown_headings(text: str) -> List[str]:
     """Extract clean markdown heading titles (ATX headings # to ###), stripping code blocks."""
     clean_text = strip_markdown_code_blocks(text)
     raw_headings = re.findall(r"^[ \t]*#{1,3}[ \t]+(.+?)[ \t]*#*[ \t]*$", clean_text, flags=re.MULTILINE)
     cleaned = []
     for h in raw_headings:
-        # Strip markdown formatting like **bold**, *italic*, `code`, [links](...)
-        t = re.sub(r"\*\*([^*]+)\*\*", r"\1", h)
-        t = re.sub(r"\*([^*]+)\*", r"\1", t)
-        t = re.sub(r"`([^`]+)`", r"\1", t)
-        t = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", t)
-        t = t.strip()
+        t = _clean_heading_title(h)
         if t:
             cleaned.append(t)
     return cleaned
 
 
 def is_section_matching(target_sec: str, existing_heading: str) -> bool:
-    """Check if an existing heading matches target_sec with high precision."""
+    """Check if an existing heading matches target_sec with high precision (bilingual)."""
     sec_norm = target_sec.strip().lower()
     head_norm = existing_heading.strip().lower()
+
+    if not sec_norm or not head_norm:
+        return False
+
+    # Reject headings containing English or CJK negative qualifiers
+    if re.search(r"\b(not|no|without|unrelated|anti)\b", head_norm):
+        return False
+    if re.search(r"(?:^|[\s（(【「:：])(?:非|不|無)(?=[\u4e00-\u9fffA-Za-z])", head_norm):
+        return False
 
     # Exact match after normalization
     if head_norm == sec_norm:
         return True
 
-    # Reject headings starting with negative qualifiers (e.g. "not instructions", "no instructions")
-    if re.search(r"\b(not|no|without|unrelated|anti)\b", head_norm):
-        return False
+    # Collect target and any bilingual synonyms
+    candidates: Set[str] = {sec_norm}
+    for group in SECTION_SYNONYM_GROUPS:
+        if sec_norm in group:
+            candidates.update(group)
 
-    # Check for word boundary matching, e.g. "Detailed Instructions" or "Instructions (Usage)"
-    pattern = rf"\b{re.escape(sec_norm)}\b"
-    return bool(re.search(pattern, head_norm))
+    for cand in candidates:
+        if head_norm == cand:
+            return True
+        if cand.isascii():
+            if re.search(rf"\b{re.escape(cand)}\b", head_norm):
+                return True
+        else:
+            if cand in head_norm:
+                return True
+
+    return False
+
+
+def _validate_dir_name(dir_name: str) -> str:
+    """Ensure a recommended directory name is a single safe relative folder name (CWE-22)."""
+    if not isinstance(dir_name, str) or not dir_name.strip():
+        raise IndexSchemaError("INVALID_INDEX_SCHEMA: recommended directory names must be non-empty strings")
+    cleaned = dir_name.strip()
+    if (
+        cleaned in (".", "..")
+        or cleaned.startswith(("/", "\\"))
+        or (len(cleaned) >= 2 and cleaned[1] == ":")
+        or "/" in cleaned
+        or "\\" in cleaned
+        or ".." in cleaned
+    ):
+        raise IndexSchemaError(f"INVALID_INDEX_SCHEMA: unsafe recommended directory '{dir_name}'")
+    return cleaned
+
+
+def _extract_frontmatter_raw(content: str) -> Tuple[Optional[Dict[str, Any]], str]:
+    """Parse optional YAML frontmatter strictly for index.md schema definitions."""
+    lines = content.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return None, content
+
+    yaml_lines: List[str] = []
+    body_start = -1
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            body_start = idx + 1
+            break
+        yaml_lines.append(lines[idx])
+
+    if body_start == -1:
+        return None, content
+
+    try:
+        parsed = yaml.safe_load("".join(yaml_lines))
+    except yaml.YAMLError as exc:
+        raise IndexSchemaError(f"INVALID_INDEX_SCHEMA: invalid YAML frontmatter: {exc}") from exc
+
+    if parsed is None:
+        parsed = {}
+    if not isinstance(parsed, dict):
+        raise IndexSchemaError("INVALID_INDEX_SCHEMA: frontmatter must be a YAML mapping")
+
+    return parsed, "".join(lines[body_start:])
+
+
+def _extract_bullet_items_under_headings(clean_body: str, target_headings: Set[str]) -> Optional[List[str]]:
+    """Extract bulleted list items beneath matching headings until the next heading."""
+    lines = clean_body.splitlines()
+    heading_re = re.compile(r"^[ \t]*(#{1,3})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+    bullet_re = re.compile(r"^[ \t]*(?:[-*+]|\d+\.)[ \t]+(.+)$")
+
+    collecting = False
+    found_heading = False
+    items: List[str] = []
+
+    for line in lines:
+        hm = heading_re.match(line)
+        if hm:
+            title = _clean_heading_title(hm.group(2)).lower()
+            if title in target_headings:
+                found_heading = True
+                collecting = True
+            else:
+                collecting = False
+            continue
+
+        if collecting:
+            bm = bullet_re.match(line)
+            if bm:
+                raw_item = bm.group(1).strip()
+                # Strip markdown emphasis/backticks and trailing inline note, preserving leading '/' for CWE-22 check
+                cleaned = re.split(r"\s+[—\-:(（]", raw_item, maxsplit=1)[0].strip().strip("`*\"' ")
+                if len(cleaned) > 1 and cleaned.endswith("/"):
+                    cleaned = cleaned.rstrip("/")
+                if cleaned:
+                    items.append(cleaned)
+
+    if not found_heading:
+        return None
+    return items
 
 
 def parse_index_schema(index_path: Path) -> Dict[str, Any]:
-    """Parse index.md or specification guide to extract required sections and structure."""
+    """Parse index.md or specification guide to extract flexible required fields, sections, and dirs."""
     if not index_path.exists() or not index_path.is_file():
         raise FileNotFoundError(f"Index file not found: {index_path}")
 
@@ -79,27 +219,93 @@ def parse_index_schema(index_path: Path) -> Dict[str, Any]:
     if not content.strip():
         raise IndexSchemaError("INVALID_INDEX_SCHEMA: unable to parse section headers from index.md")
 
-    # Match markdown headings (excluding code blocks)
-    headers = extract_markdown_headings(content)
-    if not headers:
+    fm, body = _extract_frontmatter_raw(content)
+
+    fm_fields: Optional[List[str]] = None
+    fm_sections: Optional[List[str]] = None
+    fm_dirs: Optional[List[str]] = None
+
+    if fm is not None:
+        if "required_fields" in fm:
+            raw_fields = fm["required_fields"]
+            if not isinstance(raw_fields, list) or not all(isinstance(x, str) and x.strip() for x in raw_fields):
+                raise IndexSchemaError("INVALID_INDEX_SCHEMA: 'required_fields' must be a list of non-empty strings")
+            fm_fields = [x.strip() for x in raw_fields]
+
+        if "required_sections" in fm:
+            raw_secs = fm["required_sections"]
+            if not isinstance(raw_secs, list) or not raw_secs or not all(isinstance(x, str) and x.strip() for x in raw_secs):
+                raise IndexSchemaError("INVALID_INDEX_SCHEMA: 'required_sections' must be a non-empty list of strings")
+            fm_sections = [x.strip() for x in raw_secs]
+
+        if "recommended_dirs" in fm:
+            raw_dirs = fm["recommended_dirs"]
+            if not isinstance(raw_dirs, list) or not all(isinstance(x, str) for x in raw_dirs):
+                raise IndexSchemaError("INVALID_INDEX_SCHEMA: 'recommended_dirs' must be a list of strings")
+            fm_dirs = [_validate_dir_name(d) for d in raw_dirs]
+
+    clean_body = strip_markdown_code_blocks(body)
+    heading_matches = re.findall(r"^[ \t]*(#{1,3})[ \t]+(.+?)[ \t]*#*[ \t]*$", clean_body, flags=re.MULTILINE)
+    headings_with_levels: List[Tuple[int, str]] = []
+    for hashes, raw_title in heading_matches:
+        title = _clean_heading_title(raw_title)
+        if title:
+            headings_with_levels.append((len(hashes), title))
+
+    if fm_sections is None and not headings_with_levels:
         raise IndexSchemaError("INVALID_INDEX_SCHEMA: unable to parse section headers from index.md")
 
-    required_sections: List[str] = []
-    # Identify headings that represent required sections
-    for h in headers:
-        clean_h = h.strip()
-        # Common skill sections
-        for target in ("When to Use", "Instructions", "Overview", "Examples", "References"):
-            if target.lower() in clean_h.lower() and target not in required_sections:
-                required_sections.append(target)
+    # Resolve required_fields
+    if fm_fields is not None:
+        required_fields = fm_fields
+    else:
+        body_fields = _extract_bullet_items_under_headings(clean_body, FIELD_META_HEADINGS)
+        required_fields = body_fields if body_fields else list(DEFAULT_REQUIRED_FIELDS)
 
-    if not required_sections:
-        required_sections = list(DEFAULT_REQUIRED_SECTIONS)
+    # Resolve recommended_dirs
+    if fm_dirs is not None:
+        recommended_dirs = fm_dirs
+    else:
+        body_dirs = _extract_bullet_items_under_headings(clean_body, DIR_META_HEADINGS)
+        if body_dirs is not None:
+            if len(body_dirs) == 1 and body_dirs[0].lower() in ("none", "無"):
+                recommended_dirs = []
+            elif len(body_dirs) == 0:
+                recommended_dirs = []
+            else:
+                recommended_dirs = [_validate_dir_name(d) for d in body_dirs]
+        else:
+            recommended_dirs = list(DEFAULT_RECOMMENDED_DIRS)
+
+    # Resolve required_sections
+    if fm_sections is not None:
+        required_sections = fm_sections
+    else:
+        has_subheadings = any(lvl >= 2 for lvl, _ in headings_with_levels)
+        required_sections = []
+        for lvl, title in headings_with_levels:
+            if has_subheadings and lvl == 1:
+                continue
+            if title.lower() in META_HEADINGS_ALL:
+                continue
+
+            matched_canonical = None
+            for target in CANONICAL_STANDARD_SECTIONS:
+                if target.lower() in title.lower():
+                    matched_canonical = target
+                    break
+
+            sec_name = matched_canonical or title
+            if sec_name not in required_sections:
+                required_sections.append(sec_name)
+
+        if not required_sections:
+            required_sections = list(DEFAULT_REQUIRED_SECTIONS)
 
     return {
-        "required_fields": list(DEFAULT_REQUIRED_FIELDS),
+        "required_fields": required_fields,
         "required_sections": required_sections,
-        "recommended_dirs": list(DEFAULT_RECOMMENDED_DIRS),
+        "recommended_dirs": recommended_dirs,
     }
 
 
