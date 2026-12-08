@@ -372,3 +372,111 @@ def test_security_workflow_skill_name_path_traversal_blocked(temp_dir):
 
 
 
+
+
+@pytest.mark.r1
+def test_t_r1_ac_22_real_multi_agent_workflow_and_perf(temp_dir):
+    """T-R1-AC-22 / NFR-15 (Source: AC-22, NFR-15): Detect .workflow/Workflow-for-Agent/ and extract all 11 skills <= 200ms."""
+    import time
+    from skill_manager.core.workflow_auditor import load_workflow_profile
+
+    repo_root = Path(__file__).resolve().parents[2]
+    if not (repo_root / ".workflow").is_dir() and repo_root.parent.name == ".worktrees":
+        # Running inside git worktree; .workflow/ is gitignored at main workspace root
+        profile_root = repo_root
+        repo_root = repo_root.parents[1]
+    else:
+        profile_root = repo_root
+
+    detected = find_default_workflow_file(repo_root)
+    assert detected is not None
+    assert detected == (repo_root / ".workflow" / "Workflow-for-Agent" / "multi_agent_workflow.md").resolve()
+
+    profile = load_workflow_profile(profile_root / "distributions" / "personal" / "profiles" / "multi_agent_workflow.toml")
+
+    start = time.perf_counter()
+    extracted = parse_workflow_requirements(detected, profile=profile)
+    elapsed_ms = (time.perf_counter() - start) * 1000.0
+    assert elapsed_ms <= 200.0, f"Parsing took {elapsed_ms:.1f}ms > 200ms"
+
+    expected_11 = {
+        "using-superpowers",
+        "brainstorming",
+        "writing-plans",
+        "systematic-debugging",
+        "test-driven-development",
+        "using-git-worktrees",
+        "PWG",
+        "executing-plans",
+        "receiving-code-review",
+        "requesting-code-review",
+        "verification-before-completion",
+    }
+    assert expected_11.issubset(set(extracted)), f"Missing skills: {expected_11 - set(extracted)}"
+    assert not any(tok.startswith(("AC-", "EC-", "FR-", "NFR-", "CP-", "DEF-")) for tok in extracted)
+
+    wf_basic = repo_root / ".workflow" / "Workflow-for-Agent" / "workflow.md"
+    extracted_basic = parse_workflow_requirements(wf_basic, profile=profile)
+    assert "test-driven-development" in extracted_basic
+    assert "using-git-worktrees" in extracted_basic
+    assert "PWG" in extracted_basic
+    assert "executing-plans" in extracted_basic
+
+
+@pytest.mark.r2
+def test_t_r2_ec_22_selective_completion_empty_list(temp_dir):
+    """T-R2-EC-22 (Source: EC-22): complete_workflow_skills with selected_skills=[] writes 0 files."""
+    wf = temp_dir / "wf.md"
+    wf.write_text("- skills/missing-one/SKILL.md\n", encoding="utf-8")
+    audit_res = audit_workflow_skills(workflow_path=wf, custom_paths=[str(temp_dir)])
+    assert audit_res.missing_count == 1
+
+    target = temp_dir / "target"
+    res = complete_workflow_skills(audit_res, target_dir=target, dry_run=False, selected_skills=[])
+    assert res.completed_skills == []
+    assert res.modified_files == []
+    assert not target.exists()
+
+
+@pytest.mark.r2
+def test_t_r2_ec_25_fullwidth_punctuation_br_and_multiline_tables(temp_dir):
+    """T-R2-EC-25 (Source: EC-25): Extract skills with full-width CJK punctuation, <br> cells, and multiline tables."""
+    wf = temp_dir / "cjk_wf.md"
+    wf.write_text(
+        "# 協作流程\n"
+        "- 階段 1（綁定：`brainstorming`、`writing-plans`）。<br>階段 2（綁定 `verification-before-completion`）\n"
+        "| 階段 | 技能 |\n"
+        "| :--- | :--- |\n"
+        "| 開發 | 綁定技能：using-git-worktrees,\n"
+        "|      | PWG, tdd |\n",
+        encoding="utf-8",
+    )
+    extracted = parse_workflow_requirements(wf)
+    assert set(["brainstorming", "writing-plans", "verification-before-completion", "using-git-worktrees", "PWG", "test-driven-development"]).issubset(set(extracted))
+
+
+@pytest.mark.r2
+def test_t_r2_ec_24_prose_false_positive_guard(temp_dir):
+    """T-R2-EC-24 (Source: EC-24): Prose mentioning 綁定 without backticks or colon produces zero false positives."""
+    wf = temp_dir / "prose.md"
+    wf.write_text(
+        "# 說明\n"
+        "本工作流程全面取消綁定特定商用模型，並在 01_spec.md 與 AC-01 中記錄。\n",
+        encoding="utf-8",
+    )
+    assert parse_workflow_requirements(wf) == []
+
+
+@pytest.mark.r2
+def test_t_r2_ec_26_default_workflow_containment(temp_dir):
+    """T-R2-EC-26 (Source: EC-26): find_default_workflow_file rejects candidates escaping base directory."""
+    from skill_manager.core.workflow_profile import WorkflowProfile
+
+    outside = temp_dir.parent / "outside_wf.md"
+    outside.write_text("# Outside", encoding="utf-8")
+    try:
+        bad_prof = WorkflowProfile(default_candidates=["../outside_wf.md", "workflow.md"])
+        assert find_default_workflow_file(start_dir=temp_dir, profile=bad_prof) is None
+    finally:
+        if outside.exists():
+            outside.unlink()
