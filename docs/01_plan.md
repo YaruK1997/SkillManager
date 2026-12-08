@@ -292,3 +292,55 @@ SkillManager/
 #### 任務 6：`T-S2-V4-06-EXPORT-BRANCH`（依賴 `T-S2-V4-05-MARKETPLACE-PKG`，支援 FR-20）
 - **白名單**：`scripts/export_marketplace.sh`、`tests/unit/test_export_marketplace.py`
 - **工作內容**：實作複製前 `--source` 黑名單檢查＋複製後 9 項必要檔案與輸出黑名單雙重校驗（過濾 `__pycache__`/`*.pyc`/`.DS_Store`）、`--output` 純淨目錄匯出（並於 `test_export_marketplace.py` 驗證 `NFR-13` `<= 512 KB`），以及 `--sync-branch <branch>` 透過隔離 `mktemp -d` 暫存工作區將純淨套件提交至獨立分支 `marketplace`（`--dry-run` 僅驗證不異動任何 `refs/heads/<branch>`），確保不覆蓋 `dev` 工作區且不自動執行 `git push`。
+
+
+---
+
+## 10. v0.5.0 Track B 實作計畫（自用完整版強化）
+
+### 模組規劃與檔案佈局（v0.5.0）
+
+```text
+SkillManager/
+├── pyproject.toml                                    # [T-S2-V5-01] version = "0.5.0"
+├── src/skill_manager/
+│   ├── __init__.py                                   # [T-S2-V5-01] __version__ = "0.5.0"
+│   ├── cli.py                                        # [T-S2-V5-02] workflow-audit --profile / -P；[T-S2-V5-04] tui --workflow / --profile
+│   ├── core/
+│   │   ├── indexer.py                                # [T-S2-V5-03] 彈性 index.md Schema 解析、frontmatter 與雙語同義比對
+│   │   ├── workflow_profile.py                       # [T-S2-V5-01] WorkflowProfile 資料模型、load_workflow_profile() 與 CWE-22 驗證
+│   │   ├── workflow_auditor.py                       # [T-S2-V5-02] 中文全形標點、跨行表格、.workflow/ 探測、selected_skills
+│   │   └── async_adapter.py                          # [T-S2-V5-04] 修復 async_audit_workflow / async_complete_workflow 簽章
+│   └── tui/
+│       ├── app.py                                    # [T-S2-V5-04] SUB_TITLE="v0.5.0"，#tab-workflows 掛載 WorkflowView 與事件接通
+│       └── widgets/workflow_view.py                  # [T-S2-V5-04] 新增預覽/重整按鈕、#workflow-diff-panel 與 dry_run 選擇性補全
+├── distributions/
+│   └── personal/                                     # [T-S2-V5-01] 自用完整版套件與 Profile（與 marketplace 物理隔離）
+│       ├── plugin.json
+│       ├── profiles/multi_agent_workflow.toml
+│       └── rules/AGENTS.md
+└── tests/unit/
+    ├── test_personal_profile.py                      # [T-S2-V5-01] T-R1-AC-21, T-R2-EC-23, EC-24, EC-26, EC-28
+    ├── test_packaging_v4.py                          # [T-S2-V5-01] 同步驗證版號 0.5.0
+    ├── test_indexer.py                               # [T-S2-V5-03] T-R1-AC-23, T-R2-EC-24, EC-25, EC-26
+    ├── test_workflow_auditor.py / test_cli_workflow.py / test_cli_mode.py  # [T-S2-V5-02] T-R1-AC-22, NFR-15, EC-22..26
+    └── test_async_adapter.py / test_tui_widgets.py / test_tui_app.py       # [T-S2-V5-04] T-R1-AC-24, NFR-16, EC-22, EC-27, EC-28
+```
+
+### 任務拓撲與檔案白名單邊界（v0.5.0）
+
+#### 任務 1：`T-S2-V5-01-PERSONAL-PROFILE`（Wave 1 平行，無前置依賴，支援 FR-21）
+- **白名單**：`distributions/personal/`、`pyproject.toml`、`src/skill_manager/__init__.py`、`src/skill_manager/core/workflow_profile.py`、`tests/unit/test_packaging_v4.py`、`tests/unit/test_personal_profile.py`
+- **工作內容**：建立 `distributions/personal/plugin.json`、`profiles/multi_agent_workflow.toml`、`rules/AGENTS.md`；實作 `src/skill_manager/core/workflow_profile.py`（`WorkflowProfile`、`load_workflow_profile()` 及 TOML/CWE-22/1MB 上限校驗）；升級核心版號至 `0.5.0`（保留 `distributions/marketplace/` 為 `0.4.0`）；補齊 `test_packaging_v4.py` 版號斷言與 `test_personal_profile.py`。
+
+#### 任務 2：`T-S2-V5-03-FLEXIBLE-INDEXER`（Wave 1 平行，無前置依賴，支援 FR-23）
+- **白名單**：`src/skill_manager/core/indexer.py`、`tests/unit/test_indexer.py`
+- **工作內容**：擴充 `parse_index_schema()` 支援 Frontmatter 聲明、自訂中英文標題、元標題過濾與 CWE-22 目錄路徑防呆；擴充 `is_section_matching()` 支援 CJK 否定詞阻擋與雙語同義區段映射；補齊 `test_indexer.py`（`T-R1-AC-23`, `T-R2-EC-24`, `T-R2-EC-25`, `T-R2-EC-26`）。
+
+#### 任務 3：`T-S2-V5-02-WORKFLOW-AUDITOR`（Wave 2，依賴 `T-S2-V5-01-PERSONAL-PROFILE`, `T-S2-V5-03-FLEXIBLE-INDEXER`，支援 FR-21, FR-22）
+- **白名單**：`src/skill_manager/core/workflow_auditor.py`、`src/skill_manager/cli.py`、`tests/unit/test_workflow_auditor.py`、`tests/unit/test_cli_workflow.py`、`tests/unit/test_cli_mode.py`
+- **工作內容**：整合 `workflow_profile.py`、實作 `.workflow/Workflow-for-Agent/` 預設探測與 CWE-22 邊界保護、全形標點／`<br>`／跨行表格／`skills/<name>/<doc>.md`／樹狀 Global Meta 萃取與散文防誤抽、`complete_workflow_skills(..., selected_skills=...)`；於 `cli.py` 新增 `workflow-audit --profile / -P`，同步更新 `test_cli_mode.py` 之 `0.5.0` `healthcheck` 斷言及 `test_workflow_auditor.py` / `test_cli_workflow.py`。
+
+#### 任務 4：`T-S2-V5-04-TUI-WORKFLOW-VIEW`（Wave 3，依賴 `T-S2-V5-02-WORKFLOW-AUDITOR`，支援 FR-24）
+- **白名單**：`src/skill_manager/core/async_adapter.py`、`src/skill_manager/tui/widgets/workflow_view.py`、`src/skill_manager/tui/app.py`、`src/skill_manager/cli.py`、`tests/unit/test_async_adapter.py`、`tests/unit/test_tui_widgets.py`、`tests/unit/test_tui_app.py`
+- **工作內容**：修復 `async_audit_workflow` / `async_complete_workflow` 簽章與參數透傳；升級 `WorkflowView` 支援預覽/重整/Diff 面板與 `dry_run` 選擇性補全訊息；於 `SkillManagerApp` 更新 `SUB_TITLE = "v0.5.0"`、在 `#tab-workflows` 正式掛載 `WorkflowView` 並串接非同步載入、預覽 Diff、選擇性套用補全、重整與錯誤提示，並於 `cli.py` 為 `tui` 新增 `--workflow / -w` 與 `--profile / -P` 選項透傳至 `SkillManagerApp`，補齊單元與無頭整合測試。

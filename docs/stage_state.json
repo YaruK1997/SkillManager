@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0.0",
   "current_stage": "STAGE_5",
-  "updated_at": "2026-12-07T05:35:15+00:00",
+  "updated_at": "2026-12-08T07:11:20+00:00",
   "human_gates": {
     "stage1_spec_dag_approved": true,
     "stage2_impl_review_approved": true
@@ -22,5 +22,17 @@
   },
   "stage4_counters": {
     "vuln_retries": {}
+  },
+  "execution_mode": "FULL_AUTO",
+  "goal_command_active": true,
+  "task_attempts": {},
+  "full_auto_usage": {
+    "budget_scope": "router_dispatch_payload_estimate_only",
+    "estimated_dispatch_input_tokens": 31158,
+    "cumulative_input_tokens": 31158,
+    "worker_dispatches": 5,
+    "task_dispatches": 0,
+    "review_dispatches": 5,
+    "merge_fixer_dispatches": 0
   }
 }

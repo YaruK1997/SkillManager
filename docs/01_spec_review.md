@@ -209,3 +209,28 @@
 ### 8.4 階段 1 總審查判定 (`v0.4.0`)
 - **自測判定**：**全數通過 (`PASSED`, 0 Blocking)**
 - **放行狀態**：待人類使用者簽核 **Human Gate 1 (Spec & DAG Sign-off)** 後解鎖階段 2 平行 Worktree 實作。
+
+
+---
+
+## 9. v0.5.0 Track B 規格與計畫自測紀錄 (`FR-21` ~ `FR-24`, Full Auto Mode)
+
+### 9.1 R1 歧義消除與保守架構預設決策
+1. **雙軌版本隔離**：明確拍板僅升級核心套件與 `distributions/personal/` 至 `0.5.0`，`distributions/marketplace/` 維持 `0.4.0` 確保既有 Marketplace 測試與獨立分支同步流程零干擾。
+2. **無冒號 `綁定` 散文防誤抽**：採取保守精準策略——未帶冒號之 `綁定` 僅於緊鄰反引號識別碼（如 ``（綁定 `verification-before-completion`）``）時抽取，避免中文設計文件散文（如「取消綁定特定商用」）產生偽陽性依賴。
+3. **TUI `c` 快捷鍵分頁路由**：在 `#tab-workflows` 分頁啟用時按下 `c` 執行工作流選擇性補全（`dry_run=False` 或預覽按鈕）；在 `#tab-skills` 分頁維持既有技能 Diff 預覽，兼顧向後相容與互動便利性。
+- **R1 結論**：通過 (`PASSED`, 0 模糊詞)。
+
+### 9.2 R2 7 類邊界覆蓋與追溯矩陣檢查
+1. `EC-22` 至 `EC-28` 完整覆蓋空值、超限（1MB Profile / 5MB Workflow）、非法格式/散文防誤抽、中文全形標點與跨行表格、CWE-22 路徑跳脫、TUI 無工作流/權限錯誤、非同步併發與雙軌隔離。
+2. `docs/01_spec.md` 第 22 節追溯矩陣與 `docs/00_task_dag.json` 四項任務節點（`T-S2-V5-01`..`04`）白名單完全無重疊、無循環依賴。
+- **R2 結論**：通過 (`PASSED`)。
+
+### 9.3 R3 乾淨上下文冷讀與多輪收斂歷程
+1. **Round 1 冷讀（W4，切片 `REV-STAGE1-1a75d2` / `REV-STAGE1-17ae1d`）**：識別 4 項 `BLOCKING`（`WorkflowProfile` 模組路徑與 `allowed_paths` 對齊、`app.py` 版號跨任務歸屬、`WorkflowProfile` 型別與 `EC-26` 靜態/動態基準定義、Wave 2 與 Wave 3 `cli.py` `tui` 參數時序衝突）➔ 退回修訂 `01_spec.md`、`01_plan.md` 與 `00_task_dag.json`（獨立 `workflow_profile.py` 模組、釐清 `EC-23`/`EC-26` 邊界與 `FR-24` 時序分割）。
+2. **Round 2 冷讀覆核（W4，分批切片 `REV-STAGE1-1a75d2` / `REV-STAGE1-1117b7` / `REV-STAGE1-b0f743`）**：確認 4 項阻塞全數消除、4 項任務白名單 0 衝突、追溯矩陣 `missing_ids: []`，給出 **`BLOCKING_COUNT: 0`**。
+- **R3 結論**：通過 (`PASSED`, 0 Blocking)
+
+### 9.4 階段 1 總審查判定 (`v0.5.0`, Full Auto Mode)
+- **自測判定**：**全數通過 (`PASSED`, 0 Blocking)**
+- **放行狀態**：依 Full Auto Mode 規範建立 **`CP-1`** 後自動解鎖階段 2 平行 Worktree 實作。

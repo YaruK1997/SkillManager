@@ -1,182 +1,150 @@
 {
   "workflow_version": "2.0.0",
-  "project_version": "v0.4.0",
-  "current_stage": "STAGE_5",
+  "project_version": "v0.5.0",
+  "current_stage": "STAGE_2",
   "human_gates": {
     "stage1_spec_dag_approved": true,
-    "stage2_impl_review_approved": true
+    "stage2_impl_review_approved": false
   },
   "tasks": [
     {
-      "task_id": "T-S2-V4-01-DEPS",
+      "task_id": "T-S2-V5-01-PERSONAL-PROFILE",
       "stage": "STAGE_2",
       "worker_role": "W3_CODER",
-      "title": "放寬 Python 門檻至 >=3.11、升級 v0.4.0 並將 textual 移為 [tui] 選配",
+      "title": "建立 distributions/personal/、workflow_profile.py 與 multi_agent_workflow.toml 並升級版號至 0.5.0",
       "depends_on": [],
-      "parallel_group": "P2_BASE",
+      "parallel_group": "P2_V5_WAVE1",
       "isolation": {
         "mode": "GIT_WORKTREE",
-        "branch_name": "wt/T-S2-V4-01-DEPS",
+        "branch_name": "wt/T-S2-V5-01-PERSONAL-PROFILE",
         "allowed_paths": [
+          "distributions/personal/",
           "pyproject.toml",
-          "uv.lock",
           "src/skill_manager/__init__.py",
-          "tests/unit/test_packaging_v4.py"
+          "src/skill_manager/core/workflow_profile.py",
+          "tests/unit/test_packaging_v4.py",
+          "tests/unit/test_personal_profile.py"
         ],
         "forbidden_paths": [
+          "distributions/marketplace/",
           "gates.yml",
           "tools/",
-          ".security-allowlist.yml"
+          ".security-allowlist.yml",
+          "docs/checkpoints.json",
+          ".scratch/checkpoints/"
         ]
       },
       "spec_refs": {
-        "fr_ids": ["FR-15"],
-        "ac_ids": ["AC-15"],
-        "ec_ids": ["EC-18"]
+        "fr_ids": ["FR-21"],
+        "ac_ids": ["AC-21"],
+        "ec_ids": ["EC-23", "EC-24", "EC-26", "EC-28"]
       },
-      "verification_cmd": "pytest tests/unit/test_packaging_v4.py -v"
+      "verification_cmd": ".venv/bin/python -m pytest tests/unit/test_packaging_v4.py tests/unit/test_personal_profile.py -v"
     },
     {
-      "task_id": "T-S2-V4-02-CONFIG-PATHS",
+      "task_id": "T-S2-V5-03-FLEXIBLE-INDEXER",
       "stage": "STAGE_2",
       "worker_role": "W3_CODER",
-      "title": "補齊 Antigravity 全域設定與工作區向上 10 層 .agents 路徑探測",
+      "title": "擴充 indexer.py 彈性 index.md Schema 解析、Frontmatter 與雙語同義區段比對",
       "depends_on": [],
-      "parallel_group": "P2_BASE",
+      "parallel_group": "P2_V5_WAVE1",
       "isolation": {
         "mode": "GIT_WORKTREE",
-        "branch_name": "wt/T-S2-V4-02-CONFIG-PATHS",
-        "allowed_paths": [
-          "src/skill_manager/config.py",
-          "src/skill_manager/core/scanner.py",
-          "tests/unit/test_config.py",
-          "tests/unit/test_scanner.py"
-        ],
-        "forbidden_paths": [
-          "gates.yml",
-          "tools/",
-          ".security-allowlist.yml"
-        ]
-      },
-      "spec_refs": {
-        "fr_ids": ["FR-16"],
-        "ac_ids": ["AC-16"],
-        "ec_ids": ["EC-15", "EC-16", "EC-21"]
-      },
-      "verification_cmd": "pytest tests/unit/test_config.py tests/unit/test_scanner.py -v"
-    },
-    {
-      "task_id": "T-S2-V4-04-INDEXER-FALLBACK",
-      "stage": "STAGE_2",
-      "worker_role": "W3_CODER",
-      "title": "實作 indexer.py 上層 index.md 自動回退搜尋與降級防禦",
-      "depends_on": [],
-      "parallel_group": "P2_BASE",
-      "isolation": {
-        "mode": "GIT_WORKTREE",
-        "branch_name": "wt/T-S2-V4-04-INDEXER-FALLBACK",
+        "branch_name": "wt/T-S2-V5-03-FLEXIBLE-INDEXER",
         "allowed_paths": [
           "src/skill_manager/core/indexer.py",
           "tests/unit/test_indexer.py"
         ],
         "forbidden_paths": [
+          "distributions/marketplace/",
           "gates.yml",
           "tools/",
-          ".security-allowlist.yml"
+          ".security-allowlist.yml",
+          "docs/checkpoints.json",
+          ".scratch/checkpoints/"
         ]
       },
       "spec_refs": {
-        "fr_ids": ["FR-18"],
-        "ac_ids": ["AC-18"],
-        "ec_ids": ["EC-17"]
+        "fr_ids": ["FR-23"],
+        "ac_ids": ["AC-23"],
+        "ec_ids": ["EC-24", "EC-25", "EC-26"]
       },
-      "verification_cmd": "pytest tests/unit/test_indexer.py -v"
+      "verification_cmd": ".venv/bin/python -m pytest tests/unit/test_indexer.py -v"
     },
     {
-      "task_id": "T-S2-V4-03-CLI-POLICY",
+      "task_id": "T-S2-V5-02-WORKFLOW-AUDITOR",
       "stage": "STAGE_2",
       "worker_role": "W3_CODER",
-      "title": "修復 --policy restore_last 別名、跨平台語意標註與缺 textual 友善降級",
-      "depends_on": ["T-S2-V4-01-DEPS"],
-      "parallel_group": "P2_BASE",
+      "title": "強化 workflow_auditor.py 中文全形標點、跨行表格、.workflow 探測與 CLI workflow-audit --profile",
+      "depends_on": [
+        "T-S2-V5-01-PERSONAL-PROFILE",
+        "T-S2-V5-03-FLEXIBLE-INDEXER"
+      ],
+      "parallel_group": "P2_V5_WAVE2",
       "isolation": {
         "mode": "GIT_WORKTREE",
-        "branch_name": "wt/T-S2-V4-03-CLI-POLICY",
+        "branch_name": "wt/T-S2-V5-02-WORKFLOW-AUDITOR",
         "allowed_paths": [
+          "src/skill_manager/core/workflow_auditor.py",
           "src/skill_manager/cli.py",
+          "tests/unit/test_workflow_auditor.py",
+          "tests/unit/test_cli_workflow.py",
           "tests/unit/test_cli_mode.py"
         ],
         "forbidden_paths": [
-          "gates.yml",
-          "tools/",
-          ".security-allowlist.yml"
-        ]
-      },
-      "spec_refs": {
-        "fr_ids": ["FR-15", "FR-17"],
-        "ac_ids": ["AC-15", "AC-17"],
-        "ec_ids": ["EC-17", "EC-18"]
-      },
-      "verification_cmd": "pytest tests/unit/test_cli_mode.py -v"
-    },
-    {
-      "task_id": "T-S2-V4-05-MARKETPLACE-PKG",
-      "stage": "STAGE_2",
-      "worker_role": "W3_CODER",
-      "title": "建置上架輕量版 Plugin 套件與零依賴標準庫保底啟動鏈",
-      "depends_on": [
-        "T-S2-V4-01-DEPS",
-        "T-S2-V4-02-CONFIG-PATHS",
-        "T-S2-V4-03-CLI-POLICY",
-        "T-S2-V4-04-INDEXER-FALLBACK"
-      ],
-      "parallel_group": "P2_MARKET",
-      "isolation": {
-        "mode": "GIT_WORKTREE",
-        "branch_name": "wt/T-S2-V4-05-MARKETPLACE-PKG",
-        "allowed_paths": [
           "distributions/marketplace/",
-          "tests/unit/test_marketplace_plugin.py"
-        ],
-        "forbidden_paths": [
           "gates.yml",
           "tools/",
-          ".security-allowlist.yml"
+          ".security-allowlist.yml",
+          "docs/checkpoints.json",
+          ".scratch/checkpoints/"
         ]
       },
       "spec_refs": {
-        "fr_ids": ["FR-19"],
-        "ac_ids": ["AC-19"],
-        "ec_ids": ["EC-15", "EC-16", "EC-18", "EC-20", "EC-21"]
+        "fr_ids": ["FR-21", "FR-22"],
+        "ac_ids": ["AC-21", "AC-22"],
+        "ec_ids": ["EC-22", "EC-23", "EC-24", "EC-25", "EC-26"],
+        "nfr_ids": ["NFR-15"]
       },
-      "verification_cmd": "pytest tests/unit/test_marketplace_plugin.py -v"
+      "verification_cmd": ".venv/bin/python -m pytest tests/unit/test_workflow_auditor.py tests/unit/test_cli_workflow.py tests/unit/test_cli_mode.py -v"
     },
     {
-      "task_id": "T-S2-V4-06-EXPORT-BRANCH",
+      "task_id": "T-S2-V5-04-TUI-WORKFLOW-VIEW",
       "stage": "STAGE_2",
       "worker_role": "W3_CODER",
-      "title": "實作淨化匯出與隔離式獨立 marketplace 分支同步腳本",
-      "depends_on": ["T-S2-V4-05-MARKETPLACE-PKG"],
-      "parallel_group": "P2_MARKET",
+      "title": "修復 async_adapter 並將 WorkflowView 正式掛載至 TUI #tab-workflows 接通選擇性補全與 tui CLI 參數",
+      "depends_on": [
+        "T-S2-V5-02-WORKFLOW-AUDITOR"
+      ],
+      "parallel_group": "P2_V5_WAVE3",
       "isolation": {
         "mode": "GIT_WORKTREE",
-        "branch_name": "wt/T-S2-V4-06-EXPORT-BRANCH",
+        "branch_name": "wt/T-S2-V5-04-TUI-WORKFLOW-VIEW",
         "allowed_paths": [
-          "scripts/export_marketplace.sh",
-          "tests/unit/test_export_marketplace.py"
+          "src/skill_manager/core/async_adapter.py",
+          "src/skill_manager/tui/widgets/workflow_view.py",
+          "src/skill_manager/tui/app.py",
+          "src/skill_manager/cli.py",
+          "tests/unit/test_async_adapter.py",
+          "tests/unit/test_tui_widgets.py",
+          "tests/unit/test_tui_app.py"
         ],
         "forbidden_paths": [
+          "distributions/marketplace/",
           "gates.yml",
           "tools/",
-          ".security-allowlist.yml"
+          ".security-allowlist.yml",
+          "docs/checkpoints.json",
+          ".scratch/checkpoints/"
         ]
       },
       "spec_refs": {
-        "fr_ids": ["FR-20"],
-        "ac_ids": ["AC-20"],
-        "ec_ids": ["EC-15", "EC-19", "EC-20", "EC-21"]
+        "fr_ids": ["FR-24"],
+        "ac_ids": ["AC-24"],
+        "ec_ids": ["EC-22", "EC-27", "EC-28"],
+        "nfr_ids": ["NFR-16"]
       },
-      "verification_cmd": "pytest tests/unit/test_export_marketplace.py -v"
+      "verification_cmd": ".venv/bin/python -m pytest tests/unit/test_async_adapter.py tests/unit/test_tui_widgets.py tests/unit/test_tui_app.py -v"
     }
   ]
 }

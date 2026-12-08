@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08T06:54:44+00:00",
+  "updated_at": "2026-12-08T07:07:31+00:00",
   "files": {
     "src/skill_manager/__init__.py": {
       "sha256": "sha256:4fc0cf141863936d04fcbc602159a5ed6bfefba60b53c62b3fcf8a2cca4aeaff",

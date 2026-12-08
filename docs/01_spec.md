@@ -823,3 +823,118 @@ SkillManager 為一套跨平台（支援 Windows、macOS、Linux）全域 AI 技
 | **維度 2：EC-15 ~ EC-21 邊界防禦** | 覆蓋缺失目錄、10 層上限與符號連結迴圈、無效政策與 `index.md` 分流、無 `textual`/無 `uv` 降級、隔離同步保護、Shell 元字元防注入與唯讀權限攔截 | 0 未捕獲異常，7 類邊界 100% 通過測試 |
 | **維度 3：NFR 與零依賴開箱體驗** | Python 3.11+ 相容與 `[tui]` 選配拆離、無 `uv` 環境透過 `sm.sh` ➔ `fallback_cli.py` 開箱運行 `scan` / `audit`、`plugin.json` 欄位完全合規 | 上架包體積 <= 512 KB、`SKILL.md` <= 250 行、`fallback_cli.py` 0 第三方依賴 |
 | **維度 4：獨立 `marketplace` 分支淨化與無回歸** | `export_marketplace.sh --sync-branch marketplace` 產出根目錄即為純淨套件之獨立分支（未執行 `git push`），且 `v0.3.0` 既有測試套件全數通過 | 0 內部檔案外洩，既有測試 100% 通過 |
+
+
+---
+
+## 19. v0.5.0 需求增補（Track B 自用完整版強化：Profile、工作流解析、彈性 Schema 與 TUI WorkflowView）
+
+本節依 [09_skillification_feasibility.md](09_skillification_feasibility.md) Track B 規劃與 Full Auto Mode 規範立項 `v0.5.0`，在不影響 `distributions/marketplace/`（維持 `0.4.0` 純淨隔離）的前提下，強化自用完整版工作流治理、工作流解析精度、彈性 `index.md` Schema 與 TUI `#tab-workflows` 互動補全能力。
+
+### FR-21: `distributions/personal/` 自用套件與 `multi_agent_workflow.toml` Profile
+- **功能描述**：建立個人／專案自用分布目錄 `distributions/personal/` 與可注入工作流萃取規則 `WorkflowProfile`，並將核心套件版本推進至 `0.5.0`：
+  1. 版本號統一升級為 `0.5.0`（`pyproject.toml`、`src/skill_manager/__init__.py`、`distributions/personal/plugin.json`）；`distributions/marketplace/` 維持 `0.4.0` 不受干擾（`tui/app.py` 之 `SUB_TITLE` 由 `FR-24` 同步升級為 `"v0.5.0"`）。
+  2. `distributions/personal/plugin.json`：宣告 `name = "skill-manager-personal"`（`str`）、`displayName = "SkillManager (Personal)"`（`str`）、`version = "0.5.0"`（`str`）、`author`（`{"name": str, "url": str}`）、`repository`（`{"type": "git", "url": str}`）與 `suggestedPrompts`（3 條非空字串清單 `list[str]`）。
+  3. `distributions/personal/profiles/multi_agent_workflow.toml`：以 TOML 宣告四個區段：
+     - `[profile]`：`name: str`、`version: str`
+     - `[detection]`：`default_candidates: list[str]`
+     - `[aliases]`：`dict[str, str]`（含 `tdd = "test-driven-development"`、`pwg = "PWG"`）
+     - `[extraction]`：`strip_chars: str`、`binding_keywords: list[str]`、`extract_backticks_in_binding: bool`、`extract_multiline_tables: bool`、`extract_tree_global_meta: bool`、`ignore_words: list[str]`
+  4. `distributions/personal/rules/AGENTS.md`：規範自用完整版操作安全守則（CLI/TUI/Profile 使用、寫入前 dry-run 預覽確認、禁止輸出憑證原值、禁止篡改恢復點與資安豁免）。
+  5. 新增專用模組 `src/skill_manager/core/workflow_profile.py`（並於 `skill_manager.core.workflow_auditor` 轉匯出），定義扁平資料模型 `WorkflowProfile`（欄位：`name`, `version`, `default_candidates`, `aliases`, `strip_chars`, `binding_keywords`, `extract_backticks_in_binding`, `extract_multiline_tables`, `extract_tree_global_meta`, `ignore_words`，並提供完整預設值）與 `load_workflow_profile(profile_path: Optional[Path] = None) -> WorkflowProfile`（使用 Python 3.11+ 內建 `tomllib`）：
+     - 明確指定不存在路徑拋出 `FileNotFoundError`；檔案大於 `1,048,576` bytes（`> 1 MB`）拋出 `ValueError("WORKFLOW_PROFILE_TOO_LARGE: ...")`。
+     - TOML 語法錯誤、欄位型別不符（如 `default_candidates` / `binding_keywords` / `ignore_words` 非 `list[str]`、`strip_chars` 非 `str`、`aliases` 非 `dict[str, str]`、布林旗標非 `bool`）或 `default_candidates` 含絕對路徑／`..` 路徑跳脫段落（CWE-22）拋出 `ValueError("INVALID_WORKFLOW_PROFILE: ...")`。
+     - `profile_path is None` 時自動探測工作區 `distributions/personal/profiles/multi_agent_workflow.toml`；若自動探測到損毀檔則記錄 `stderr` 警告並回退預設 `WorkflowProfile`。
+- **AC-21 (正常與異常)**：
+  - **Given**：倉庫存在 `distributions/personal/plugin.json`、`distributions/personal/profiles/multi_agent_workflow.toml`、`distributions/personal/rules/AGENTS.md`。
+  - **When**：從 `skill_manager.core.workflow_profile` 呼叫 `load_workflow_profile()` 載入預設或指定 TOML Profile，或執行 `scripts/export_marketplace.sh --output <dir>`。
+  - **Then**：`skill_manager.__version__ == "0.5.0"`；`load_workflow_profile()` 正確回傳對應 `WorkflowProfile` 欄位與別名；損毀、型別錯誤或含路徑跳脫之明確 Profile 拋出 `ValueError("INVALID_WORKFLOW_PROFILE: ...")`；且 `export_marketplace.sh` 匯出產物嚴格為 `0` 筆 `distributions/personal/` 檔案外洩。
+
+### FR-22: `workflow_auditor.py` 中文全形標點、多行表格、`.workflow/Workflow-for-Agent/` 探測與 CLI `--profile`
+- **功能描述**：強化 `src/skill_manager/core/workflow_auditor.py` 與 `src/skill_manager/cli.py`：
+  1. `find_default_workflow_file(start_dir: Optional[Path] = None, profile: Optional[WorkflowProfile] = None) -> Optional[Path]`：預設探測順序涵蓋 `workflow.md`、`WORKFLOW.md`、`.agents/workflow.md`、`docs/workflow.md`、`.workflow/Workflow-for-Agent/multi_agent_workflow.md`、`.workflow/Workflow-for-Agent/workflow.md`、`Workflow-for-Agent/multi_agent_workflow.md`、`Workflow-for-Agent/workflow.md`，並強制 CWE-22 邊界檢查確保所有候選路徑解析後皆位於 `base = (start_dir or Path.cwd()).resolve()` 目錄內（`is_relative_to(base)`）。
+  2. `parse_workflow_requirements(workflow_path: Path, profile: Optional[WorkflowProfile] = None) -> List[str]`：
+     - 剝除中文全形標點（`：、，。；！？（）【】「」『』《》〈〉`）與半形標點並支援全形分隔符切分（`[,;、，。；\s]+`）；檔案大小超過 `5,242,880` bytes（`> 5 MB`）拋出 `ValueError("WORKFLOW_FILE_TOO_LARGE: ...")`。
+     - 解析含全形括號與 `<br>` 分隔之綁定語法（如 `（綁定：\`brainstorming\`, \`writing-plans\`）`、`（綁定 \`verification-before-completion\`）`、`綁定技能：...`）。
+     - 避免散文誤判：無冒號之獨立 `綁定` 僅於緊鄰反引號技能名稱時抽取，絕不誤抽「取消綁定特定商用」等普通敘述文字。
+     - 解析跨行接續的 ASCII/Markdown 表格列（前一行結尾為 `,` 或 `、` 時延續至下一行抽取）。
+     - 解析 `skills/<name>/SKILL.md`、`skills/<name>/<doc>.md`（如 `skills/PWG/core-governance.md`）、`plugins/*/skills/<name>/SKILL.md` 與 Global Meta 樹狀行（`├── using-superpowers (...)`）。
+     - 過濾非技能識別碼（`.py`/`.json`/`.yml`/`.yaml`/`.toml`/`.sh`/`.log` 檔名、規格/工單 ID `^(?:AC|EC|FR|NFR|CP|T-S\d|DEF)-`、純數字、單字元與 `ignore_words`）。
+  3. `audit_workflow_skills` 支援可選 `profile_path: Optional[Path] = None` 與 `profile: Optional[WorkflowProfile] = None`，並相容字串型別 `workflow_path`。
+  4. `complete_workflow_skills` 支援 `selected_skills: Optional[List[str]] = None`（僅補全指定技能；空清單 `[]` 執行 `0` 寫入並回傳空結果）。
+  5. `cli.py`：`workflow-audit` 新增 `--profile / -P` 選項（無效/缺失 Profile 回傳退出碼 `2`）；`healthcheck` 隨 `__version__` 自動回傳 `"0.5.0"`。
+- **AC-22 (正常與異常)**：
+  - **Given**：專案存在 `.workflow/Workflow-for-Agent/multi_agent_workflow.md` 與 `.workflow/Workflow-for-Agent/workflow.md`。
+  - **When**：不帶參數呼叫 `find_default_workflow_file()`，並對兩份文件執行 `parse_workflow_requirements()` 及 `skill-manager workflow-audit --profile ... --format json`。
+  - **Then**：自動探測定位 `.workflow/Workflow-for-Agent/multi_agent_workflow.md`；自該檔完整萃取出全部 11 項核心工作流技能（`using-superpowers`, `brainstorming`, `writing-plans`, `systematic-debugging`, `test-driven-development`, `using-git-worktrees`, `PWG`, `executing-plans`, `receiving-code-review`, `requesting-code-review`, `verification-before-completion`），且自 `workflow.md` 跨行表格完整萃取 `tdd` -> `test-driven-development` 等技能，0 散文誤抽；無效 `--profile` 回傳退出碼 `2`。
+
+### FR-23: `indexer.py` 彈性 `index.md` Schema 解析與雙語區段比對
+- **功能描述**：擴充 `src/skill_manager/core/indexer.py` 之 `parse_index_schema()` 與 `is_section_matching()`：
+  1. `parse_index_schema(index_path: Path)` 支援可選 YAML Frontmatter 欄位 `required_fields`、`required_sections`、`recommended_dirs`（允許 `recommended_dirs: []`；驗證字串清單型別並以 CWE-22 防護阻擋 `..`、絕對路徑或含 `/` 路徑，若明確宣告 `required_sections: []` 或型別無效亦拋出 `IndexSchemaError("INVALID_INDEX_SCHEMA: ...")`）。
+  2. Markdown 本文解析（Frontmatter 未宣告之鍵值）：
+     - 自目錄元標題（`Recommended Directories`、`Required Directories`、`Directory Structure`、`建議目錄`、`必要目錄`、`目錄結構`）底下之清單抽取 `recommended_dirs`（支援 `- none` / `- 無` 轉為 `[]`，並阻擋路徑跳脫）；未宣告時預設 `["scripts", "references"]`。
+     - 自欄位元標題（`Required Fields`、`Frontmatter`、`必要欄位`）底下之清單抽取 `required_fields`；未宣告時預設 `["name", "description"]`。
+     - 抽取非元標題之 H2/H3 作為 `required_sections`，保留標準英文標題規範大小寫（`When to Use`、`Instructions`、`Overview`、`Examples`、`References`），同時支援任意自訂英文或中文／雙語標題（如 `Prerequisites`、`安全邊界`、`使用時機`、`操作指南`），自動跳過 H1 總標題與元標題（`Required Structure`、`Directory Structure`、`Recommended Directories`、`Required Directories`、`Required Fields`、`Frontmatter`、`Metadata`、`Specification`、`Schema`、`目錄結構`、`建議目錄`、`必要目錄`、`必要欄位`、`前置資訊`、`規格說明`）。
+     - 維持空白檔或無標題且無 Frontmatter `required_sections` 之 `index.md` 拋出 `IndexSchemaError("INVALID_INDEX_SCHEMA: ...")` 契約。
+  3. `is_section_matching(target_sec: str, existing_heading: str) -> bool` 支援中英文正規化精確比對、否定詞阻擋（英文 `not/no/without/unrelated/anti` 與中文 `非/不/無`）、ASCII 詞邊界比對、CJK 子字串比對及雙語同義詞群組映射（`When to Use` ↔ `使用時機`/`適用情境`、`Instructions` ↔ `操作指南`/`執行步驟`/`使用說明`、`Overview` ↔ `概覽`/`總覽`/`簡介`、`Examples` ↔ `範例`/`使用範例`、`References` ↔ `參考資料`/`參考`）。
+- **AC-23 (正常與異常)**：
+  - **Given**：具 Frontmatter `required_sections`/`recommended_dirs: []` 或含自訂中英文標題（如 `## Prerequisites`、`## 安全邊界`）之 `index.md`。
+  - **When**：執行 `parse_index_schema(index_path)` 與 `audit_skill(skill_dir, index_path=index_path)`。
+  - **Then**：精準萃取自訂區段與推薦目錄清單；雙語同義區段比對通過；空檔、無標題、`required_sections: []` 或型別錯誤／含 `../` 路徑跳脫之 `index.md` 均拋出 `IndexSchemaError("INVALID_INDEX_SCHEMA: ...")`。
+
+### FR-24: TUI `#tab-workflows` `WorkflowView` 正式掛載、非同步配接修復與選擇性補全
+- **功能描述**：打通 TUI Tab 2 (`#tab-workflows`) 與背景核心引擎：
+  1. 修復 `src/skill_manager/core/async_adapter.py`：`async_audit_workflow(workflow_path=None, platform=PlatformType.ALL, custom_paths=None, config=None, profile_path=None, profile=None)` 與 `async_complete_workflow(audit_result, target_dir=None, skill_sources=None, dry_run=True, selected_skills=None)` 參數完全對齊 `workflow_auditor.py`。
+  2. 擴充 `src/skill_manager/tui/widgets/workflow_view.py`：保留全部既有元件 ID（`#workflow-header`、`#workflow-selection-list`、`#btn-select-all`、`#btn-deselect-all`、`#btn-complete-selected`、`#workflow-status-label`）與公開方法；新增 `dry_run: bool = False` 欄位至 `SelectiveCompletionRequested`、新增 `RefreshRequested` 訊息、`#btn-preview-selected`、`#btn-refresh-workflow`、`#workflow-diff-panel` 預覽窗格及 `set_audit_result()`、`set_status()`、`set_diff_preview()` 方法；未勾選任何項目點擊預覽或補全時皆安全發送或提示而不崩潰。
+  3. 修改 `src/skill_manager/tui/app.py` 與 `src/skill_manager/cli.py`：`SkillManagerApp.SUB_TITLE = "v0.5.0"`、`SkillManagerApp.__init__` 支援可選 `workflow_path`、`workflow_profile_path`、`workflow_target_dir`（`cli.py` `tui` 指令新增 `--workflow / -w` 與 `--profile / -P` 並傳入上述參數）；`compose()` 於 `#tab-workflows` 正式掛載 `WorkflowView(workflow_path=self.workflow_path, id="workflow-view")` 取代靜態佔位文字；掛載後背景非同步載入工作流稽核結果，接通預覽 (`dry_run=True`)、選擇性補全套用 (`dry_run=False` 並即時更新狀態為 `INSTALLED` 與刷新技能列表)、重新掃描 (`RefreshRequested`) 與快捷鍵 `c` 在 `#tab-workflows` 分頁導向工作流選擇性補全。
+- **AC-24 (正常與異常)**：
+  - **Given**：在包含 `workflow.md`（或 `.workflow/Workflow-for-Agent/multi_agent_workflow.md`）的工作區啟動 `SkillManagerApp`（Headless `run_test`）。
+  - **When**：切換至 `#tab-workflows`，勾選單一缺失技能並點擊預覽（`#btn-preview-selected`）或套用補全（`#btn-complete-selected`）。
+  - **Then**：`SkillManagerApp.SUB_TITLE == "v0.5.0"`；`WorkflowView` 顯示準確依賴狀態；預覽模式不寫入磁碟且顯示 Unified Diff；套用模式僅為所選技能建立檔案，未選取之缺失技能維持原狀，且該技能狀態即時更新為 `🟢 [INSTALLED]`；未勾選任何技能時點擊預覽或補全顯示友善提示不崩潰。
+
+---
+
+## 20. v0.5.0 7 類邊界情境表 (Edge Cases, EC-22 ~ EC-28)
+
+| 編號 | 邊界類別 | 觸發情境與輸入條件 | 預期系統防禦行為與結果 | 關聯 FR |
+| :--- | :--- | :--- | :--- | :--- |
+| **EC-22** | 空值 / 空清單 | 空白 `workflow.md`（0 bytes），或呼叫 `complete_workflow_skills(..., selected_skills=[])` 與 TUI 未勾選任何項目即點擊預覽／補全 | 解析回傳空清單 `[]`（`total_required=0`）；選擇性補全執行 `0` 寫入並回傳 `completed_skills=[]`；TUI 顯示提示訊息不崩潰 | FR-22, FR-24 |
+| **EC-23** | 極大值 / 檔案超限 | `multi_agent_workflow.toml`（或指定 Profile）超過 `1,048,576` bytes（1 MB），或 `workflow.md` 超過 `5,242,880` bytes（5 MB） | 立即拒絕讀取並拋出 `ValueError("WORKFLOW_PROFILE_TOO_LARGE: ...")` 或 `ValueError("WORKFLOW_FILE_TOO_LARGE: ...")`，CLI 回傳退出碼 `2` | FR-21, FR-22 |
+| **EC-24** | 非法格式 / 散文誤報防禦 | 毀損 TOML 語法 Profile、`index.md` Frontmatter 欄位型別非法（如字串而非清單或 `required_sections: []`），或工作流散文含「取消綁定特定商用」無技能語法 | 明確指定壞 Profile 拋出 `INVALID_WORKFLOW_PROFILE`（自動探測則警告降級預設）；壞 `index.md` Schema 拋出 `INVALID_INDEX_SCHEMA`；散文 `0` 誤抽非技能詞彙 | FR-21, FR-22, FR-23 |
+| **EC-25** | 中文全形標點與跨行表格 | 含 `（綁定：\`brainstorming\`、\`writing-plans\`）。`、`（綁定 \`verification-before-completion\`）`、`<br>` 表格儲存格、跨行逗號換行表格，以及中文 `index.md` 標題與否定詞（`非操作指南`） | 100% 精準抽出雙端點全部技能並保留規範別名；中文同義標題正確匹配，否定前綴標題正確排除 | FR-22, FR-23 |
+| **EC-26** | 安全性 / CWE-22 路徑跳脫 | Profile `default_candidates` 含 `../` 或絕對路徑，或 `index.md` `recommended_dirs` 夾帶 `../escape`、`/etc/passwd` 或子路徑逃逸 | `load_workflow_profile` 靜態拒絕跳脫與絕對路徑拋出 `INVALID_WORKFLOW_PROFILE`，`find_default_workflow_file` 驗證 `is_relative_to(base)`；`parse_index_schema` 拋出 `IndexSchemaError("INVALID_INDEX_SCHEMA: ...")` | FR-21, FR-22, FR-23 |
+| **EC-27** | TUI 缺失工作流與寫入權限不足 | 在無任何 `workflow.md` 的工作區掛載 `SkillManagerApp`，或選擇性補全目標目錄發生 `PermissionError` | `WorkflowView` 顯示友善狀態訊息保持畫面可操作，不拋出未捕獲例外崩潰；權限錯誤觸發 `notify(..., severity="error")` 並維持狀態安全 | FR-24 |
+| **EC-28** | 非同步併發與雙軌物理隔離 | 非同步同時呼叫 `async_audit_workflow` 與 `async_complete_workflow`，以及新增 `distributions/personal/` 後執行 `scripts/export_marketplace.sh` | `async_adapter` 正確透傳參數並安全完成事件迴圈調度；`export_marketplace.sh` 匯出之 Marketplace 套件 `0` 筆 `personal/`、`multi_agent_workflow.toml` 或內部文件外洩 | FR-21, FR-24 |
+
+---
+
+## 21. v0.5.0 非功能需求增補 (NFR-15 ~ NFR-16)
+
+- **NFR-15 (工作流解析效能)**：`parse_workflow_requirements()` 解析 `.workflow/Workflow-for-Agent/multi_agent_workflow.md`（約 74 KB）耗時須 `<= 200 ms`。
+- **NFR-16 (TUI 非同步無阻塞)**：`SkillManagerApp` 於 `#tab-workflows` 執行工作流自動探測、非同步稽核與選擇性補全時，不阻塞 Textual 主事件迴圈（Headless 測試循環總耗時 `<= 2.0 s`）。
+
+---
+
+## 22. v0.5.0 需求與測試追溯矩陣 (Traceability Matrix)
+
+| 功能需求編號 | 驗收標準 / 邊界 / NFR 編號 | 類型 | 實作任務標籤 (Phase 2) | 預定測試 ID |
+| :--- | :--- | :--- | :--- | :--- |
+| **FR-21** | AC-21 | 正常/異常 | `T-S2-V5-01-PERSONAL-PROFILE` | `T-R1-AC-21` |
+| **FR-21** | EC-23, EC-24, EC-26, EC-28 | 異常/安全 | `T-S2-V5-01-PERSONAL-PROFILE` | `T-R2-EC-23`, `T-R2-EC-24`, `T-R2-EC-26`, `T-R2-EC-28` |
+| **FR-22** | AC-22, NFR-15 | 正常/效能 | `T-S2-V5-02-WORKFLOW-AUDITOR` | `T-R1-AC-22` |
+| **FR-22** | EC-22, EC-23, EC-24, EC-25, EC-26 | 異常/中文標點 | `T-S2-V5-02-WORKFLOW-AUDITOR` | `T-R2-EC-22`, `T-R2-EC-23`, `T-R2-EC-24`, `T-R2-EC-25`, `T-R2-EC-26` |
+| **FR-23** | AC-23 | 正常/異常 | `T-S2-V5-03-FLEXIBLE-INDEXER` | `T-R1-AC-23` |
+| **FR-23** | EC-24, EC-25, EC-26 | 異常/安全 | `T-S2-V5-03-FLEXIBLE-INDEXER` | `T-R2-EC-24`, `T-R2-EC-25`, `T-R2-EC-26` |
+| **FR-24** | AC-24, NFR-16 | 正常/非同步 | `T-S2-V5-04-TUI-WORKFLOW-VIEW` | `T-R1-AC-24` |
+| **FR-24** | EC-22, EC-27, EC-28 | 異常/併發 | `T-S2-V5-04-TUI-WORKFLOW-VIEW` | `T-R2-EC-22`, `T-R2-EC-27`, `T-R2-EC-28` |
+
+---
+
+## 23. v0.5.0 階段 2 自動對齊審查基準表 (Stage 2 Automated Gate 2 Rubric)
+
+| 審核維度 | 檢核項目與標準 | 合格條件 |
+| :--- | :--- | :--- |
+| **維度 1：AC 驗收符合度** | `AC-21` 至 `AC-24` 每條 Given/When/Then 均於實作與測試中完整對應 | 0 Critical 缺漏 |
+| **維度 2：EC-22 ~ EC-28 邊界防禦** | 覆蓋空值、超限、非法格式/散文誤報、中文全形與跨行表格、CWE-22 路徑跳脫、TUI 缺失/權限錯誤、非同步併發與雙軌隔離 | 0 Important 缺漏，7 類邊界 100% 測試通過 |
+| **維度 3：NFR 與雙軌隔離** | `parse_workflow_requirements` `<= 200 ms`、TUI 非同步無阻塞、`distributions/marketplace/` 維持 `0.4.0` 且匯出零外洩 | 100% 達標 |
+| **維度 4：Plan Traceability** | `docs/01_plan.md` 四項任務單元全數落地並與 `00_task_dag.json` 一致 | 0 未落地任務 |
