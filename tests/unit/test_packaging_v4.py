@@ -18,7 +18,7 @@ def test_t_r1_ac_15_pyproject_python_and_optional_tui() -> None:
     data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
 
     proj = data["project"]
-    assert proj["version"] == "0.4.0"
+    assert proj["version"] == "0.5.0"
     assert proj["requires-python"] == ">=3.11"
 
     core_deps = [d.lower() for d in proj["dependencies"]]
@@ -33,10 +33,10 @@ def test_t_r1_ac_15_pyproject_python_and_optional_tui() -> None:
 
 @pytest.mark.r1
 def test_t_r1_ac_15_version_0_4_0() -> None:
-    """T-R1-AC-15 (Source: AC-15): Package __version__ equals 0.4.0."""
+    """T-R1-AC-15 (Source: AC-15): Package __version__ equals 0.5.0."""
     import skill_manager
 
-    assert skill_manager.__version__ == "0.4.0"
+    assert skill_manager.__version__ == "0.5.0"
 
 
 @pytest.mark.r2
