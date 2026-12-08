@@ -243,3 +243,116 @@ def test_t_r2_ec_17_explicit_vs_auto_corrupt_index_md(temp_dir, capsys):
     captured = capsys.readouterr()
     assert res.is_compliant is True
     assert "[WARN]" in captured.err
+
+
+
+@pytest.mark.r1
+def test_t_r1_ac_23_flexible_index_frontmatter_and_custom_headings(temp_dir):
+    """T-R1-AC-23 (Source: AC-23): Parse frontmatter schema, custom English/CJK headings, and bilingual synonyms."""
+    # 1. Frontmatter schema with empty recommended_dirs and custom sections
+    fm_index = temp_dir / "fm_index.md"
+    fm_index.write_text(
+        "---\n"
+        "required_fields: [name, description, owner]\n"
+        "required_sections: [Prerequisites, 安全邊界]\n"
+        "recommended_dirs: []\n"
+        "---\n"
+        "# Custom Skill Schema\n",
+        encoding="utf-8",
+    )
+    schema_fm = parse_index_schema(fm_index)
+    assert schema_fm["required_fields"] == ["name", "description", "owner"]
+    assert schema_fm["required_sections"] == ["Prerequisites", "安全邊界"]
+    assert schema_fm["recommended_dirs"] == []
+
+    skill_ok = temp_dir / "custom-skill"
+    skill_ok.mkdir()
+    (skill_ok / "SKILL.md").write_text(
+        "---\nname: custom-skill\ndescription: Custom\nowner: platform\n---\n"
+        "# custom-skill\n## Prerequisites\nPython 3.11\n## 安全邊界\nNo secrets\n",
+        encoding="utf-8",
+    )
+    res_ok = audit_skill(skill_ok, index_path=fm_index)
+    assert res_ok.is_compliant is True
+
+    # 2. Markdown body custom sections & directory directives (skip H1 & meta headings)
+    body_index = temp_dir / "body_index.md"
+    body_index.write_text(
+        "# Project Skill Index\n\n"
+        "## Recommended Directories\n"
+        "- assets\n"
+        "- templates\n\n"
+        "## Required Fields\n"
+        "- name\n\n"
+        "## 使用時機\nWhen needed.\n\n"
+        "## 操作指南\nFollow steps.\n\n"
+        "## Custom Checklist\nCheck items.\n",
+        encoding="utf-8",
+    )
+    schema_body = parse_index_schema(body_index)
+    assert schema_body["recommended_dirs"] == ["assets", "templates"]
+    assert schema_body["required_fields"] == ["name"]
+    assert schema_body["required_sections"] == ["使用時機", "操作指南", "Custom Checklist"]
+
+    # Bilingual synonym matching: When to Use <-> 使用時機, Instructions <-> 操作指南
+    skill_bi = temp_dir / "bi-skill"
+    skill_bi.mkdir()
+    (skill_bi / "SKILL.md").write_text(
+        "---\nname: bi-skill\n---\n"
+        "# bi-skill\n## When to Use\nNow\n## Instructions\nDo it\n## Custom Checklist\nDone\n",
+        encoding="utf-8",
+    )
+    (skill_bi / "assets").mkdir()
+    (skill_bi / "templates").mkdir()
+    res_bi = audit_skill(skill_bi, index_path=body_index)
+    assert res_bi.is_compliant is True
+
+
+@pytest.mark.r2
+def test_t_r2_ec_24_invalid_frontmatter_index_schema(temp_dir):
+    """T-R2-EC-24 (Source: EC-24): Invalid frontmatter field types or empty required_sections raise IndexSchemaError."""
+    bad_empty_secs = temp_dir / "empty_secs.md"
+    bad_empty_secs.write_text("---\nrequired_sections: []\n---\n# Index\n", encoding="utf-8")
+    with pytest.raises(IndexSchemaError, match="INVALID_INDEX_SCHEMA"):
+        parse_index_schema(bad_empty_secs)
+
+    bad_type = temp_dir / "bad_type.md"
+    bad_type.write_text("---\nrequired_sections: not-a-list\n---\n# Index\n", encoding="utf-8")
+    with pytest.raises(IndexSchemaError, match="INVALID_INDEX_SCHEMA"):
+        parse_index_schema(bad_type)
+
+    bad_yaml = temp_dir / "bad_yaml.md"
+    bad_yaml.write_text("---\nrequired_sections: [unclosed\n---\n# Index\n", encoding="utf-8")
+    with pytest.raises(IndexSchemaError, match="INVALID_INDEX_SCHEMA"):
+        parse_index_schema(bad_yaml)
+
+
+@pytest.mark.r2
+def test_t_r2_ec_25_cjk_headings_and_negative_qualifiers(temp_dir):
+    """T-R2-EC-25 (Source: EC-25): CJK negative qualifiers like 非操作指南 must not satisfy Instructions."""
+    from skill_manager.core.indexer import is_section_matching
+
+    assert is_section_matching("Instructions", "操作指南") is True
+    assert is_section_matching("Instructions", "非操作指南") is False
+    assert is_section_matching("When to Use", "不使用時機") is False
+    assert is_section_matching("Examples", "無範例") is False
+
+    idx = temp_dir / "cjk_index.md"
+    idx.write_text("# 技能規範\n\n## 建議目錄\n- 無\n\n## 操作指南\n步驟\n", encoding="utf-8")
+    schema = parse_index_schema(idx)
+    assert schema["recommended_dirs"] == []
+    assert schema["required_sections"] == ["操作指南"]
+
+
+@pytest.mark.r2
+def test_t_r2_ec_26_index_recommended_dirs_path_traversal(temp_dir):
+    """T-R2-EC-26 (Source: EC-26): Path traversal or absolute paths in recommended_dirs raise INVALID_INDEX_SCHEMA."""
+    evil_fm = temp_dir / "evil_fm.md"
+    evil_fm.write_text("---\nrecommended_dirs: ['../escape']\n---\n# Index\n## Overview\nHi\n", encoding="utf-8")
+    with pytest.raises(IndexSchemaError, match="INVALID_INDEX_SCHEMA"):
+        parse_index_schema(evil_fm)
+
+    evil_body = temp_dir / "evil_body.md"
+    evil_body.write_text("# Index\n## Recommended Directories\n- /etc\n## Overview\nHi\n", encoding="utf-8")
+    with pytest.raises(IndexSchemaError, match="INVALID_INDEX_SCHEMA"):
+        parse_index_schema(evil_body)
