@@ -1,0 +1,19 @@
+{
+  "name": "skill-manager-personal",
+  "displayName": "SkillManager (Personal)",
+  "version": "0.5.0",
+  "description": "Full personal edition of SkillManager with Workflow-for-Agent profile, flexible index.md schema auditing, TUI workflow matrix, and cross-platform skill governance.",
+  "suggestedPrompts": [
+    "Audit this workspace's Workflow-for-Agent requirements using the personal multi_agent_workflow profile",
+    "Scan all installed AI skills across Claude, Antigravity, Codex, and Cursor and report execution modes",
+    "Inspect a local skill's SKILL.md against custom index.md schema and preview completion diffs"
+  ],
+  "author": {
+    "name": "YaruK",
+    "url": "https://github.com/YaruK1997"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YaruK1997/SkillManager.git"
+  }
+}

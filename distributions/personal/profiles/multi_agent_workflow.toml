@@ -1,0 +1,27 @@
+[profile]
+name = "multi_agent_workflow"
+version = "1.0"
+
+[detection]
+default_candidates = [
+  "workflow.md",
+  "WORKFLOW.md",
+  ".agents/workflow.md",
+  "docs/workflow.md",
+  ".workflow/Workflow-for-Agent/multi_agent_workflow.md",
+  ".workflow/Workflow-for-Agent/workflow.md",
+  "Workflow-for-Agent/multi_agent_workflow.md",
+  "Workflow-for-Agent/workflow.md",
+]
+
+[aliases]
+tdd = "test-driven-development"
+pwg = "PWG"
+
+[extraction]
+strip_chars = "`*\"'#()[]:：、，。；！？（）【】「」『』《》〈〉"
+binding_keywords = ["綁定技能", "調用技能", "Global Meta Skills", "綁定"]
+extract_backticks_in_binding = true
+extract_multiline_tables = true
+extract_tree_global_meta = true
+ignore_words = ["skills", "skill", "plugins", "plugin", "skill.md", "http", "https"]
