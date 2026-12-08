@@ -160,38 +160,46 @@ async def async_search_remote(
 async def async_audit_workflow(
     workflow_path: Optional[Path | str] = None,
     platform: PlatformType = PlatformType.ALL,
-    skill_sources: Optional[List[str]] = None,
     custom_paths: Optional[List[str]] = None,
+    config: Optional[AppConfig] = None,
+    profile_path: Optional[Path | str] = None,
+    profile: Optional[Any] = None,
 ) -> WorkflowAuditResult:
     """Run audit_workflow_skills asynchronously."""
     loop = asyncio.get_running_loop()
+    wf = Path(workflow_path) if workflow_path is not None else None
+    prof_p = Path(profile_path) if profile_path is not None else None
     return await loop.run_in_executor(
         None,
         lambda: audit_workflow_skills(
-            workflow_path=workflow_path,
+            workflow_path=wf,
             platform=platform,
-            skill_sources=skill_sources,
             custom_paths=custom_paths,
+            config=config,
+            profile_path=prof_p,
+            profile=profile,
         ),
     )
 
 
 async def async_complete_workflow(
-    workflow_path: Optional[Path | str] = None,
-    platform: PlatformType = PlatformType.ALL,
-    skill_sources: Optional[List[str]] = None,
-    custom_paths: Optional[List[str]] = None,
+    audit_result: WorkflowAuditResult,
+    target_dir: Optional[Path | str] = None,
+    skill_sources: Optional[List[Path | str]] = None,
     dry_run: bool = True,
+    selected_skills: Optional[List[str]] = None,
 ) -> WorkflowCompleteResult:
     """Run complete_workflow_skills asynchronously."""
     loop = asyncio.get_running_loop()
+    t_dir = Path(target_dir) if target_dir is not None else None
+    srcs = [Path(s) for s in skill_sources] if skill_sources is not None else None
     return await loop.run_in_executor(
         None,
         lambda: complete_workflow_skills(
-            workflow_path=workflow_path,
-            platform=platform,
-            skill_sources=skill_sources,
-            custom_paths=custom_paths,
+            audit_result=audit_result,
+            target_dir=t_dir,
+            skill_sources=srcs,
             dry_run=dry_run,
+            selected_skills=selected_skills,
         ),
     )
