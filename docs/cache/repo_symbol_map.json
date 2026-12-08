@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-08T07:07:31+00:00",
+  "updated_at": "2026-12-08T07:17:36+00:00",
   "files": {
     "src/skill_manager/__init__.py": {
-      "sha256": "sha256:4fc0cf141863936d04fcbc602159a5ed6bfefba60b53c62b3fcf8a2cca4aeaff",
+      "sha256": "sha256:614341dd68833e7493b78729f1782469178d24a582b3fb4e21a039d1e3dad1ed",
       "symbols": []
     },
     "src/skill_manager/cli.py": {
-      "sha256": "sha256:299203d04e4b682fd49ff867201e295de43995d3c88d1f0219f55c60c5adebde",
+      "sha256": "sha256:37e915b884c1de8ad55dfa78fe6a4eb48755ffdd57cdd6652aa64d0768185e7b",
       "symbols": [
         {
           "kind": "function",
@@ -102,10 +102,10 @@
         {
           "kind": "function",
           "name": "workflow_audit_cmd",
-          "signature": "def workflow_audit_cmd(workflow: Optional[str]=typer.Option(None, '--workflow', '-w', help='Workflow specification file path (default: auto-detected workflow.md)'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), target_dir: Optional[str]=typer.Option(None, '--target-dir', '-t', help='Directory where missing skills will be installed/created'), sources: Optional[List[str]]=typer.Option(None, '--source', '-s', help='Candidate directories to copy existing skills from'), auto_complete: bool=typer.Option(False, '--auto-complete', '-a', help='Automatically complete missing or incomplete skills'), dry_run: bool=typer.Option(True, '--dry-run/--no-dry-run', help='Whether to simulate changes without disk write'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'))",
+          "signature": "def workflow_audit_cmd(workflow: Optional[str]=typer.Option(None, '--workflow', '-w', help='Workflow specification file path (default: auto-detected workflow.md)'), profile: Optional[str]=typer.Option(None, '--profile', '-P', help='Workflow extraction TOML profile path'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), target_dir: Optional[str]=typer.Option(None, '--target-dir', '-t', help='Directory where missing skills will be installed/created'), sources: Optional[List[str]]=typer.Option(None, '--source', '-s', help='Candidate directories to copy existing skills from'), auto_complete: bool=typer.Option(False, '--auto-complete', '-a', help='Automatically complete missing or incomplete skills'), dry_run: bool=typer.Option(True, '--dry-run/--no-dry-run', help='Whether to simulate changes without disk write'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'))",
           "lines": [
             363,
-            463
+            466
           ],
           "doc_head": "Audit installed skills against current workflow requirements and optionally auto-complete."
         },
@@ -114,8 +114,8 @@
           "name": "healthcheck",
           "signature": "def healthcheck(format: str=typer.Option('json', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            467,
-            484
+            470,
+            487
           ],
           "doc_head": "Execute system health check probe for container and runtime readiness."
         },
@@ -124,20 +124,20 @@
           "name": "mode",
           "signature": "def mode(skill: Optional[str]=typer.Argument(None, help='Target skill directory path or name'), set_mode: Optional[str]=typer.Option(None, '--set', '-s', help='Target mode: resident or on_demand'), policy: Optional[str]=typer.Option(None, '--policy', help='Global policy: all_resident, all_on_demand, custom, restore_last'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform (claude, antigravity, codex, cursor, universal, all)'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), format: str=typer.Option('table', '--format', '-f', help='Output format: table or json'))",
           "lines": [
-            488,
-            622
+            491,
+            625
           ],
           "doc_head": "Inspect or toggle skill execution mode and apply global policy (FR-07, FR-08, FR-13, FR-17)."
         },
         {
           "kind": "function",
           "name": "tui",
-          "signature": "def tui(ctx: typer.Context, no_tui: bool=typer.Option(False, '--no-tui', help='Disable TUI and fallback to CLI output'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'))",
+          "signature": "def tui(ctx: typer.Context, no_tui: bool=typer.Option(False, '--no-tui', help='Disable TUI and fallback to CLI output'), config: Optional[str]=typer.Option(None, '--config', '-c', help='Config file path'), platform: str=typer.Option('all', '--platform', '-p', help='Target platform'), paths: Optional[List[str]]=typer.Option(None, '--path', '--custom-paths', help='Custom paths to scan'), workflow: Optional[str]=typer.Option(None, '--workflow', '-w', help='Workflow specification file path'), profile: Optional[str]=typer.Option(None, '--profile', '-P', help='Workflow extraction TOML profile path'))",
           "lines": [
-            626,
-            657
+            629,
+            670
           ],
-          "doc_head": "Launch interactive Textual TUI dashboard (FR-10, FR-13, EC-11)."
+          "doc_head": "Launch interactive Textual TUI dashboard (FR-10, FR-13, FR-24, EC-11)."
         }
       ]
     },
@@ -221,7 +221,7 @@
       "symbols": []
     },
     "src/skill_manager/core/async_adapter.py": {
-      "sha256": "sha256:1ed3127a8eec338e407fdfb8172104b6e30036ba6fb55f620cfab98a72ebb61c",
+      "sha256": "sha256:26acd8962725e5b9969ac0b8bc7cb013130523277809c06675ce39a5710d8242",
       "symbols": [
         {
           "kind": "function",
@@ -316,35 +316,35 @@
         {
           "kind": "function",
           "name": "async_audit_workflow",
-          "signature": "def async_audit_workflow(workflow_path: Optional[Path | str]=None, platform: PlatformType=PlatformType.ALL, skill_sources: Optional[List[str]]=None, custom_paths: Optional[List[str]]=None) -> WorkflowAuditResult",
+          "signature": "def async_audit_workflow(workflow_path: Optional[Path | str]=None, platform: PlatformType=PlatformType.ALL, custom_paths: Optional[List[str]]=None, config: Optional[AppConfig]=None, profile_path: Optional[Path | str]=None, profile: Optional[Any]=None) -> WorkflowAuditResult",
           "lines": [
             160,
-            176
+            182
           ],
           "doc_head": "Run audit_workflow_skills asynchronously."
         },
         {
           "kind": "function",
           "name": "async_complete_workflow",
-          "signature": "def async_complete_workflow(workflow_path: Optional[Path | str]=None, platform: PlatformType=PlatformType.ALL, skill_sources: Optional[List[str]]=None, custom_paths: Optional[List[str]]=None, dry_run: bool=True) -> WorkflowCompleteResult",
+          "signature": "def async_complete_workflow(audit_result: WorkflowAuditResult, target_dir: Optional[Path | str]=None, skill_sources: Optional[List[Path | str]]=None, dry_run: bool=True, selected_skills: Optional[List[str]]=None) -> WorkflowCompleteResult",
           "lines": [
-            179,
-            197
+            185,
+            205
           ],
           "doc_head": "Run complete_workflow_skills asynchronously."
         }
       ]
     },
     "src/skill_manager/core/indexer.py": {
-      "sha256": "sha256:704017e80420ab4bcd0b736ea1c588d96137e1a7f8780b59f6c75d48de0743ca",
+      "sha256": "sha256:051c4a249ec7f5a27fad11b540f2bb6cb5fa101276ed115ccb42934415ac0136",
       "symbols": [
         {
           "kind": "class",
           "name": "IndexSchemaError",
           "methods": [],
           "lines": [
-            20,
-            22
+            54,
+            56
           ],
           "doc_head": "Raised when index.md is invalid or cannot be parsed."
         },
@@ -353,18 +353,28 @@
           "name": "strip_markdown_code_blocks",
           "signature": "def strip_markdown_code_blocks(text: str) -> str",
           "lines": [
-            25,
-            31
+            59,
+            65
           ],
           "doc_head": "Remove fenced code blocks and HTML comments from markdown text."
+        },
+        {
+          "kind": "function",
+          "name": "_clean_heading_title",
+          "signature": "def _clean_heading_title(raw_title: str) -> str",
+          "lines": [
+            68,
+            73
+          ],
+          "doc_head": ""
         },
         {
           "kind": "function",
           "name": "extract_markdown_headings",
           "signature": "def extract_markdown_headings(text: str) -> List[str]",
           "lines": [
-            34,
-            48
+            76,
+            85
           ],
           "doc_head": "Extract clean markdown heading titles (ATX headings # to ###), stripping code blocks."
         },
@@ -373,28 +383,58 @@
           "name": "is_section_matching",
           "signature": "def is_section_matching(target_sec: str, existing_heading: str) -> bool",
           "lines": [
-            51,
-            66
+            88,
+            122
           ],
-          "doc_head": "Check if an existing heading matches target_sec with high precision."
+          "doc_head": "Check if an existing heading matches target_sec with high precision (bilingual)."
+        },
+        {
+          "kind": "function",
+          "name": "_validate_dir_name",
+          "signature": "def _validate_dir_name(dir_name: str) -> str",
+          "lines": [
+            125,
+            139
+          ],
+          "doc_head": "Ensure a recommended directory name is a single safe relative folder name (CWE-22)."
+        },
+        {
+          "kind": "function",
+          "name": "_extract_frontmatter_raw",
+          "signature": "def _extract_frontmatter_raw(content: str) -> Tuple[Optional[Dict[str, Any]], str]",
+          "lines": [
+            142,
+            169
+          ],
+          "doc_head": "Parse optional YAML frontmatter strictly for index.md schema definitions."
+        },
+        {
+          "kind": "function",
+          "name": "_extract_bullet_items_under_headings",
+          "signature": "def _extract_bullet_items_under_headings(clean_body: str, target_headings: Set[str]) -> Optional[List[str]]",
+          "lines": [
+            172,
+            206
+          ],
+          "doc_head": "Extract bulleted list items beneath matching headings until the next heading."
         },
         {
           "kind": "function",
           "name": "parse_index_schema",
           "signature": "def parse_index_schema(index_path: Path) -> Dict[str, Any]",
           "lines": [
-            69,
-            103
+            209,
+            309
           ],
-          "doc_head": "Parse index.md or specification guide to extract required sections and structure."
+          "doc_head": "Parse index.md or specification guide to extract flexible required fields, sections, and dirs."
         },
         {
           "kind": "function",
           "name": "_discover_parent_index_path",
           "signature": "def _discover_parent_index_path(skill_dir: Path) -> Optional[Path]",
           "lines": [
-            106,
-            113
+            312,
+            319
           ],
           "doc_head": "Search parent and grandparent directories for a default index.md specification."
         },
@@ -403,8 +443,8 @@
           "name": "audit_skill",
           "signature": "def audit_skill(skill_dir: Path, index_path: Optional[Path]=None, allow_empty: bool=False) -> AuditResult",
           "lines": [
-            116,
-            228
+            322,
+            434
           ],
           "doc_head": "Audit target skill directory against index.md specifications."
         },
@@ -413,8 +453,8 @@
           "name": "build_completed_skill_md",
           "signature": "def build_completed_skill_md(original_content: str, skill_name: str, missing_fields: List[str], missing_sections: List[str]) -> str",
           "lines": [
-            231,
-            300
+            437,
+            506
           ],
           "doc_head": "Build completed SKILL.md content, intelligently patching frontmatter and appending missing sections."
         },
@@ -423,8 +463,8 @@
           "name": "generate_skeleton_skill_md",
           "signature": "def generate_skeleton_skill_md(skill_name: str, missing_fields: List[str], missing_sections: List[str], original_content: str) -> str",
           "lines": [
-            303,
-            325
+            509,
+            531
           ],
           "doc_head": "Generate proposed content and compute Unified Diff."
         },
@@ -433,8 +473,8 @@
           "name": "complete_skill",
           "signature": "def complete_skill(skill_dir: Path, index_path: Optional[Path]=None, dry_run: bool=True, allow_empty: bool=True) -> Tuple[bool, str, List[str]]",
           "lines": [
-            328,
-            398
+            534,
+            604
           ],
           "doc_head": "Complete missing sections and directories in target skill."
         }
@@ -788,67 +828,152 @@
       ]
     },
     "src/skill_manager/core/workflow_auditor.py": {
-      "sha256": "sha256:0d8ca805e0dc90b824c6fbae57782d297ede9c819d20df52555ed9bfc729cedd",
+      "sha256": "sha256:12d013451024479fa58a18f1e6459b7cf9bb30506e153c97ca55227a13a0deec",
       "symbols": [
         {
           "kind": "class",
           "name": "WorkflowAuditError",
           "methods": [],
           "lines": [
-            30,
-            32
+            49,
+            51
           ],
           "doc_head": "Base exception for workflow audit operations."
         },
         {
           "kind": "function",
           "name": "find_default_workflow_file",
-          "signature": "def find_default_workflow_file(start_dir: Optional[Path]=None) -> Optional[Path]",
+          "signature": "def find_default_workflow_file(start_dir: Optional[Path]=None, profile: Optional[WorkflowProfile]=None) -> Optional[Path]",
           "lines": [
-            35,
-            47
+            54,
+            73
           ],
-          "doc_head": "Auto-detect workflow specification file in current workspace."
+          "doc_head": "Auto-detect workflow specification file in current workspace with CWE-22 containment."
+        },
+        {
+          "kind": "function",
+          "name": "_build_keyword_binding_re",
+          "signature": "def _build_keyword_binding_re(keywords: List[str]) -> Optional[re.Pattern[str]]",
+          "lines": [
+            76,
+            85
+          ],
+          "doc_head": "Build regex matching explicit keyword + colon bindings (e.g. 綁定技能：..., 綁定：...)."
+        },
+        {
+          "kind": "function",
+          "name": "_build_bare_backtick_binding_re",
+          "signature": "def _build_bare_backtick_binding_re() -> re.Pattern[str]",
+          "lines": [
+            88,
+            90
+          ],
+          "doc_head": "Match colon-less '綁定' ONLY when followed directly by backticked skill identifiers."
         },
         {
           "kind": "function",
           "name": "parse_workflow_requirements",
-          "signature": "def parse_workflow_requirements(workflow_path: Path) -> List[str]",
+          "signature": "def parse_workflow_requirements(workflow_path: Path, profile: Optional[WorkflowProfile]=None) -> List[str]",
           "lines": [
-            50,
-            125
+            93,
+            235
           ],
-          "doc_head": "Parse workflow.md to extract required skill names and identifiers."
+          "doc_head": "Parse workflow.md / multi_agent_workflow.md to extract required skill names."
         },
         {
           "kind": "function",
           "name": "find_skill_in_sources",
           "signature": "def find_skill_in_sources(skill_name: str, source_dirs: List[Path]) -> Optional[Path]",
           "lines": [
-            128,
-            157
+            238,
+            265
           ],
           "doc_head": "Search for an existing skill directory within candidate source directories."
         },
         {
           "kind": "function",
           "name": "audit_workflow_skills",
-          "signature": "def audit_workflow_skills(workflow_path: Optional[Path]=None, platform: PlatformType=PlatformType.ALL, custom_paths: Optional[List[str]]=None, config: Optional[AppConfig]=None) -> WorkflowAuditResult",
+          "signature": "def audit_workflow_skills(workflow_path: Optional[Path | str]=None, platform: PlatformType=PlatformType.ALL, custom_paths: Optional[List[str]]=None, config: Optional[AppConfig]=None, profile_path: Optional[Path | str]=None, profile: Optional[WorkflowProfile]=None) -> WorkflowAuditResult",
           "lines": [
-            160,
-            255
+            268,
+            367
           ],
           "doc_head": "Audit local skills against workflow specifications."
         },
         {
           "kind": "function",
           "name": "complete_workflow_skills",
-          "signature": "def complete_workflow_skills(audit_result: WorkflowAuditResult, target_dir: Optional[Path]=None, skill_sources: Optional[List[Path]]=None, dry_run: bool=True) -> WorkflowCompleteResult",
+          "signature": "def complete_workflow_skills(audit_result: WorkflowAuditResult, target_dir: Optional[Path]=None, skill_sources: Optional[List[Path]]=None, dry_run: bool=True, selected_skills: Optional[List[str]]=None) -> WorkflowCompleteResult",
           "lines": [
-            258,
-            377
+            370,
+            502
           ],
-          "doc_head": "Auto-complete missing or incomplete workflow skills."
+          "doc_head": "Auto-complete missing or incomplete workflow skills (optionally filtered by selected_skills)."
+        }
+      ]
+    },
+    "src/skill_manager/core/workflow_profile.py": {
+      "sha256": "sha256:020bd546c4c2cddd54c98f531fd07a4d2863b92ca3edc28b31f06eddaf1b2190",
+      "symbols": [
+        {
+          "kind": "class",
+          "name": "WorkflowProfile",
+          "methods": [],
+          "lines": [
+            52,
+            64
+          ],
+          "doc_head": "Extraction and detection profile for workflow skill auditing."
+        },
+        {
+          "kind": "function",
+          "name": "_validate_candidate_path",
+          "signature": "def _validate_candidate_path(candidate: str) -> str",
+          "lines": [
+            67,
+            80
+          ],
+          "doc_head": "Validate that a relative workflow candidate path cannot escape workspace (CWE-22)."
+        },
+        {
+          "kind": "function",
+          "name": "_validate_str_list",
+          "signature": "def _validate_str_list(value: Any, field_name: str) -> List[str]",
+          "lines": [
+            83,
+            86
+          ],
+          "doc_head": ""
+        },
+        {
+          "kind": "function",
+          "name": "_parse_profile_data",
+          "signature": "def _parse_profile_data(data: Dict[str, Any]) -> WorkflowProfile",
+          "lines": [
+            89,
+            159
+          ],
+          "doc_head": "Validate TOML dictionary and construct a WorkflowProfile."
+        },
+        {
+          "kind": "function",
+          "name": "_load_explicit_profile",
+          "signature": "def _load_explicit_profile(path: Path) -> WorkflowProfile",
+          "lines": [
+            162,
+            181
+          ],
+          "doc_head": "Load and strictly validate an explicit TOML profile file."
+        },
+        {
+          "kind": "function",
+          "name": "load_workflow_profile",
+          "signature": "def load_workflow_profile(profile_path: Optional[Path | str]=None, start_dir: Optional[Path]=None) -> WorkflowProfile",
+          "lines": [
+            184,
+            204
+          ],
+          "doc_head": "Load workflow extraction profile from explicit path or workspace default."
         }
       ]
     },
@@ -1097,7 +1222,7 @@
       "symbols": []
     },
     "src/skill_manager/tui/app.py": {
-      "sha256": "sha256:2638ac1be51014b9dd9e218738a87da8b52b14c001567c98230d287b3e05429a",
+      "sha256": "sha256:92c37e1e54576c8269f0ed3bde6c9fa0a78e28310c6a21e9e82e9692785c9913",
       "symbols": [
         {
           "kind": "class",
@@ -1109,6 +1234,9 @@
             "on_resize",
             "check_terminal_size",
             "_async_load_skills",
+            "_async_load_workflow",
+            "on_workflow_view_refresh_requested",
+            "on_workflow_view_selective_completion_requested",
             "_update_skill_list",
             "_update_detail_panels",
             "on_list_view_selected",
@@ -1125,8 +1253,8 @@
             "action_rollback_skill"
           ],
           "lines": [
-            119,
-            396
+            124,
+            499
           ],
           "doc_head": "Full-featured interactive TUI dashboard for local AI skills."
         }
@@ -1217,7 +1345,7 @@
       ]
     },
     "src/skill_manager/tui/widgets/workflow_view.py": {
-      "sha256": "sha256:ff66fa2eab2f58570cfe7c795bf5a6106d551e76ab929a3ed29dbd9e4dda4512",
+      "sha256": "sha256:4d1e050bb6c29cad17b216aafe7b1e98cff64a59d72502042ae2a49cb5fc86ae",
       "symbols": [
         {
           "kind": "class",
@@ -1226,6 +1354,9 @@
             "__init__",
             "compose",
             "on_mount",
+            "set_audit_result",
+            "set_status",
+            "set_diff_preview",
             "populate_items",
             "get_selected_skill_names",
             "on_button_pressed",
@@ -1233,7 +1364,7 @@
           ],
           "lines": [
             21,
-            140
+            190
           ],
           "doc_head": "Interactive matrix for inspecting and selectively completing workflow skills."
         }

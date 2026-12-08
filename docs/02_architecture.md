@@ -213,3 +213,20 @@ TUI (`[O]` 鍵) / CLI
    - 若環境無完整套件，自動落回純 Python 3.11+ 標準庫實作之零依賴引擎 `scripts/fallback_cli.py`，支援 `healthcheck`、`scan`、`mode`（含 `--policy` / `restore_last`）與標準 JSON/表格輸出。
 3. **隔離式分支匯出 (`scripts/export_marketplace.sh`)**：
    - 以 `--output-dir`（CI 淨化構建）或 `--sync-branch marketplace`（暫存孤立 `git worktree` 建立孤兒/單軌提交並保留工作目錄潔淨）執行，並嚴格驗證零內部文件/開發測試/設定檔殘留。
+
+
+## 4. v0.5.0 Track B 自用完整版強化架構（FR-21 ~ FR-24）
+
+1. **自用分布套件與可注入工作流 Profile (`distributions/personal/`, `core/workflow_profile.py`)**：
+   - 建立 `distributions/personal/`（`plugin.json` `0.5.0`、`profiles/multi_agent_workflow.toml`、`rules/AGENTS.md`），與 `distributions/marketplace/`（維持 `0.4.0`）保持雙軌物理隔離。
+   - `workflow_profile.py` 以 Python 3.11+ 內建 `tomllib` 載入 `WorkflowProfile`，強制 1 MB（`1,048,576` bytes）大小上限、欄位型別校驗與 CWE-22 相對路徑防護；自動探測損毀檔時警告降級預設，明確指定損毀檔則拋出 `INVALID_WORKFLOW_PROFILE`。
+2. **工作流深度解析與選擇性補全 (`core/workflow_auditor.py`, `cli.py`)**：
+   - `find_default_workflow_file()` 納入 `.workflow/Workflow-for-Agent/{multi_agent_workflow,workflow}.md` 與 `Workflow-for-Agent/` 候選並驗證 `is_relative_to(base)`。
+   - `parse_workflow_requirements()` 支援中文全形標點剝除與分割、`<br>` 表格斷行、跨行逗號接續表格、`skills/<name>/<doc>.md`、Global Meta 樹狀行與無冒號反引號綁定，並封鎖中文散文與規格 ID 偽陽性。
+   - `complete_workflow_skills(..., selected_skills=...)` 支援依清單選擇性補全；`cli.py workflow-audit` 新增 `--profile / -P`、`tui` 新增 `--workflow / -w` 與 `--profile / -P`。
+3. **彈性 `index.md` Schema 與雙語同義比對 (`core/indexer.py`)**：
+   - `parse_index_schema()` 支援可選 YAML Frontmatter（`required_fields`、`required_sections`、`recommended_dirs`）、本文元標題目錄／欄位抽取（含 `- none` / `- 無` 轉為 `[]`）與任意中英文 H2/H3 自訂區段，同時於前端與本文目錄實作 CWE-22 單層目錄名稱檢核。
+   - `is_section_matching()` 支援中英文否定前綴排除（`非/不/無`、`not/no/without/unrelated/anti`）及五大標準區段雙語同義詞群組比對。
+4. **TUI `#tab-workflows` `WorkflowView` 正式掛載與非同步接通 (`core/async_adapter.py`, `tui/widgets/workflow_view.py`, `tui/app.py`)**：
+   - 修復 `async_audit_workflow` 與 `async_complete_workflow` 參數簽章與 `workflow_auditor.py` 對齊。
+   - `WorkflowView` 新增預覽 Diff (`#btn-preview-selected`)、重新整理 (`#btn-refresh-workflow`) 與 `#workflow-diff-panel`；`SkillManagerApp`（`SUB_TITLE = "v0.5.0"`）於 `#tab-workflows` 正式掛載 `WorkflowView`，支援啟動非同步工作流稽核、預覽 Diff、選擇性套用補全（即時更新項目狀態為 `INSTALLED` 與刷新清單）、`c` 鍵分頁路由與無工作流／權限不足容錯提示。
