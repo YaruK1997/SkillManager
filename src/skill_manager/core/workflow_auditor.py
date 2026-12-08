@@ -1,15 +1,19 @@
 """Workflow specification parser, skill requirement auditor, and startup auto-completer."""
 
-import os
 import re
 import shutil
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 from skill_manager.config import AppConfig
 from skill_manager.core.indexer import audit_skill, complete_skill
 from skill_manager.core.scanner import scan_skills
+from skill_manager.core.workflow_profile import (
+    DEFAULT_SKILL_ALIASES,
+    WorkflowProfile,
+    load_workflow_profile,
+)
 from skill_manager.models import (
     PlatformType,
     WorkflowAuditResult,
@@ -18,13 +22,28 @@ from skill_manager.models import (
     WorkflowSkillStatus,
 )
 
-# Standard skill alias mappings
-SKILL_ALIASES = {
-    "tdd": "test-driven-development",
-    "pwg": "PWG",
-}
+# Backward-compatible constant re-exports
+SKILL_ALIASES = dict(DEFAULT_SKILL_ALIASES)
 
-MAX_WORKFLOW_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+MAX_WORKFLOW_FILE_SIZE = 5 * 1024 * 1024  # 5,242,880 bytes (5 MB)
+
+_NON_SKILL_EXT_RE = re.compile(
+    r"\.(?:py|json|ya?ml|toml|sh|log|txt|csv|html?|css|js|ts|md)$",
+    re.IGNORECASE,
+)
+_SPEC_OR_TASK_ID_RE = re.compile(
+    r"^(?:AC|EC|FR|NFR|CP|T-S\d|DEF|REV|V\d)-",
+    re.IGNORECASE,
+)
+_PATH_REF_RE = re.compile(
+    r"(?<!\.\./)(?:plugins/[a-zA-Z0-9_\-]+/)?skills/([a-zA-Z0-9_\-]+)(?:/[a-zA-Z0-9_\-]+\.md|/)?",
+    re.IGNORECASE,
+)
+_TABLE_BOLD_RE = re.compile(
+    r"\|\s*\*\*([a-zA-Z0-9_\-]+)\*\*\s*\|\s*`?(?:skills/)?([a-zA-Z0-9_\-]+)"
+)
+_TREE_META_RE = re.compile(r"[├└]──\s*`?([a-zA-Z0-9_\-]+)`?(?:\s|$|[（(])")
+_BACKTICK_TOKEN_RE = re.compile(r"`([a-zA-Z0-9_\-]+)`")
 
 
 class WorkflowAuditError(Exception):
@@ -32,33 +51,61 @@ class WorkflowAuditError(Exception):
     pass
 
 
-def find_default_workflow_file(start_dir: Optional[Path] = None) -> Optional[Path]:
-    """Auto-detect workflow specification file in current workspace."""
+def find_default_workflow_file(
+    start_dir: Optional[Path] = None,
+    profile: Optional[WorkflowProfile] = None,
+) -> Optional[Path]:
+    """Auto-detect workflow specification file in current workspace with CWE-22 containment."""
     base = (start_dir or Path.cwd()).resolve()
-    candidates = [
-        base / "workflow.md",
-        base / "WORKFLOW.md",
-        base / ".agents" / "workflow.md",
-        base / "docs" / "workflow.md",
-    ]
-    for c in candidates:
-        if c.exists() and c.is_file():
-            return c
+    prof = profile or load_workflow_profile(start_dir=base)
+
+    for rel_candidate in prof.default_candidates:
+        if not isinstance(rel_candidate, str) or not rel_candidate.strip():
+            continue
+        norm = rel_candidate.strip()
+        if norm.startswith(("/", "\\")) or ".." in norm.replace("\\", "/").split("/"):
+            continue
+        candidate = (base / norm).resolve()
+        if not candidate.is_relative_to(base):
+            continue
+        if candidate.exists() and candidate.is_file():
+            return candidate
     return None
 
 
-def parse_workflow_requirements(workflow_path: Path) -> List[str]:
-    """Parse workflow.md to extract required skill names and identifiers.
-    
+def _build_keyword_binding_re(keywords: List[str]) -> Optional[re.Pattern[str]]:
+    """Build regex matching explicit keyword + colon bindings (e.g. 綁定技能：..., 綁定：...)."""
+    escaped = [re.escape(k) for k in keywords if k and k != "綁定"]
+    if "綁定" in keywords or not escaped:
+        # '綁定' requires a colon unless handled by backtick-only binding matcher
+        parts = escaped + [r"綁定"]
+    else:
+        parts = escaped
+    alt = "|".join(parts)
+    return re.compile(rf"(?:{alt})[^:\n\r|]*?[：:]\s*([^\n\r|]+)")
+
+
+def _build_bare_backtick_binding_re() -> re.Pattern[str]:
+    """Match colon-less '綁定' ONLY when followed directly by backticked skill identifiers."""
+    return re.compile(r"綁定\s+((?:`[a-zA-Z0-9_\-]+`(?:\s*[,;、，\s]\s*)?)+)")
+
+
+def parse_workflow_requirements(
+    workflow_path: Path,
+    profile: Optional[WorkflowProfile] = None,
+) -> List[str]:
+    """Parse workflow.md / multi_agent_workflow.md to extract required skill names.
+
     Raises:
         FileNotFoundError: If workflow file does not exist.
-        ValueError: If file exceeds size limit or is unreadable.
+        ValueError: If file exceeds 5MB limit.
     """
-    if not workflow_path.exists() or not workflow_path.is_file():
-        raise FileNotFoundError(f"ERR_WORKFLOW_NOT_FOUND: {workflow_path}")
+    wf_path = Path(workflow_path)
+    if not wf_path.exists() or not wf_path.is_file():
+        raise FileNotFoundError(f"ERR_WORKFLOW_NOT_FOUND: {wf_path}")
 
-    # Check file size (EC-06-02)
-    file_size = workflow_path.stat().st_size
+    # Check file size (EC-06-02 / EC-23)
+    file_size = wf_path.stat().st_size
     if file_size > MAX_WORKFLOW_FILE_SIZE:
         raise ValueError(f"WORKFLOW_FILE_TOO_LARGE: file size ({file_size} bytes) exceeds 5MB limit")
 
@@ -66,61 +113,124 @@ def parse_workflow_requirements(workflow_path: Path) -> List[str]:
         return []
 
     try:
-        content = workflow_path.read_text(encoding="utf-8", errors="replace")
+        content = wf_path.read_text(encoding="utf-8", errors="replace")
     except Exception as e:
         sys.stderr.write(f"[WARN] Error reading workflow file: {e}\n")
         return []
 
+    prof = profile or load_workflow_profile()
+    aliases = {k.lower(): v for k, v in prof.aliases.items()}
+    ignore_words = {w.lower() for w in prof.ignore_words}
+    strip_chars = prof.strip_chars + " \t\r\n"
+
     required_skills: List[str] = []
     seen: Set[str] = set()
 
-    def add_skill(name: str):
-        cleaned = name.strip().strip("`*\"'#()[]:").strip()
-        # Remove trailing extensions or paths if any
-        if cleaned.endswith(".md"):
-            cleaned = Path(cleaned).stem
-        if "/" in cleaned or "\\" in cleaned:
-            cleaned = Path(cleaned).name
-            if cleaned.upper() == "SKILL":
-                cleaned = Path(name).parent.name
+    def add_skill(raw_name: str, from_path: bool = False) -> None:
+        raw = raw_name.strip()
+        if not raw:
+            return
+        # CWE-22: reject path traversal or absolute paths before stripping segments
+        raw_unquoted = raw.lstrip("`*\"' ")
+        if ".." in raw or raw_unquoted.startswith(("/", "\\")):
+            return
 
-        cleaned = cleaned.strip("`*\"'#()[]:").strip()
-        # Ensure valid skill identifier (ASCII alphanumeric and hyphens/underscores)
+        cleaned = raw.strip(strip_chars)
+        if not from_path:
+            if "/" in cleaned or "\\" in cleaned:
+                # Only permit explicit skills/<name>/... relative refs if passed directly
+                m_rel = _PATH_REF_RE.search(cleaned)
+                if not m_rel:
+                    return
+                cleaned = m_rel.group(1)
+            elif _NON_SKILL_EXT_RE.search(cleaned):
+                return
+
+        cleaned = cleaned.strip(strip_chars)
         if not re.match(r"^[a-zA-Z0-9_\-]+$", cleaned):
             return
-        # Skip pure digits/ordinals like 1, 2, 3
         if cleaned.replace("-", "").replace("_", "").isdigit():
             return
+        if _SPEC_OR_TASK_ID_RE.match(cleaned):
+            return
 
-        canon = SKILL_ALIASES.get(cleaned.lower(), cleaned)
+        canon = aliases.get(cleaned.lower(), cleaned)
         if canon and len(canon) >= 2 and canon not in seen:
-            # Exclude markdown syntax or non-skill words
-            if canon.lower() not in ("skills", "skill", "plugins", "plugin", "skill.md", "http", "https"):
+            if canon.lower() not in ignore_words:
                 seen.add(canon)
                 required_skills.append(canon)
 
-    # Pattern 1: Path references like `skills/<skill-name>/SKILL.md` or `skills/<skill-name>/`
-    path_matches = re.findall(r"skills/([a-zA-Z0-9_\-]+)(?:/SKILL\.md|/)?", content, flags=re.IGNORECASE)
-    for m in path_matches:
-        add_skill(m)
+    # Pattern 1: Path references like `skills/<skill-name>/SKILL.md`, `skills/PWG/core-governance.md`, `plugins/*/skills/<name>/`
+    for m in _PATH_REF_RE.finditer(content):
+        add_skill(m.group(1), from_path=True)
 
-    # Pattern 2: Binding mentions like `綁定技能：...` or `調用技能 (Skills Allocation)`
-    binding_lines = re.findall(r"(?:綁定技能|調用技能|Global Meta Skills)[^:\n]*[：:]\s*([^\n\r]+)", content)
-    for line in binding_lines:
-        # Split by comma, semicolon, space, or slashes
-        tokens = re.split(r"[,;、\s]+", line)
-        for tok in tokens:
-            cleaned = re.sub(r"\(.*?\)", "", tok).strip()
-            if cleaned:
-                add_skill(cleaned)
+    # Pattern 2: Keyword + colon bindings, `<br>` cells, colon-less backtick bindings, and multiline tables
+    colon_binding_re = _build_keyword_binding_re(prof.binding_keywords)
+    bare_backtick_re = _build_bare_backtick_binding_re()
+    split_re = re.compile(r"[,;、，。；\s]+")
 
-    # Pattern 3: Table items matching markdown table rows with skill mentions
-    # e.g., | **using-superpowers** | `skills/using-superpowers/SKILL.md` |
-    table_matches = re.findall(r"\|\s*\*\*([a-zA-Z0-9_\-]+)\*\*\s*\|\s*`?(?:skills/)?([a-zA-Z0-9_\-]+)", content)
-    for m1, m2 in table_matches:
+    def extract_tokens_from_fragment(fragment: str) -> None:
+        # Remove inline parenthetical notes like (Skills Allocation) or （...） unless they contain backticks
+        if prof.extract_backticks_in_binding:
+            for bt in _BACKTICK_TOKEN_RE.findall(fragment):
+                add_skill(bt)
+        cleaned_frag = re.sub(r"\([^)]*\)|（[^）]*）", " ", fragment)
+        for tok in split_re.split(cleaned_frag):
+            if tok:
+                add_skill(tok)
+
+    def ends_with_continuation(text: str) -> bool:
+        stripped = text.rstrip(" \t|")
+        return stripped.endswith(",") or stripped.endswith("、") or stripped.endswith("，")
+
+    in_multiline_binding = False
+    for raw_line in content.splitlines():
+        line_matched_binding = False
+        # Split `<br>` tags inside table rows so each logical segment is parsed cleanly
+        segments = re.split(r"<br\s*/?>", raw_line, flags=re.IGNORECASE)
+        for seg in segments:
+            if colon_binding_re:
+                for m in colon_binding_re.finditer(seg):
+                    line_matched_binding = True
+                    frag = m.group(1)
+                    extract_tokens_from_fragment(frag)
+                    if prof.extract_multiline_tables and ends_with_continuation(frag):
+                        in_multiline_binding = True
+
+            if prof.extract_backticks_in_binding:
+                for m in bare_backtick_re.finditer(seg):
+                    line_matched_binding = True
+                    for bt in _BACKTICK_TOKEN_RE.findall(m.group(1)):
+                        add_skill(bt)
+
+        if prof.extract_multiline_tables and in_multiline_binding and not line_matched_binding:
+            stripped_line = raw_line.strip()
+            if not stripped_line or re.match(r"^\|[\s:\-|]+\|$", stripped_line):
+                in_multiline_binding = False
+            else:
+                # Inspect table columns (or full line if non-table) that contain skill identifiers
+                cells = [c.strip() for c in raw_line.split("|")] if "|" in raw_line else [raw_line]
+                cont_found = False
+                for cell in cells:
+                    if not cell:
+                        continue
+                    # Only treat a continuation cell as binding continuation if it doesn't start a new prose field
+                    if re.match(r"^[a-zA-Z0-9_`\-,\s、，]+$", cell):
+                        extract_tokens_from_fragment(cell)
+                        if ends_with_continuation(cell):
+                            cont_found = True
+                in_multiline_binding = cont_found
+
+    # Pattern 3: Table items matching `| **skill-name** | skills/skill-name/... |`
+    for m1, m2 in _TABLE_BOLD_RE.findall(content):
         add_skill(m1)
         if m2 and m2 != m1:
             add_skill(m2)
+
+    # Pattern 4: Global Meta ASCII tree entries (`├── using-superpowers (...)`)
+    if prof.extract_tree_global_meta:
+        for m in _TREE_META_RE.finditer(content):
+            add_skill(m.group(1))
 
     return required_skills
 
@@ -133,7 +243,6 @@ def find_skill_in_sources(skill_name: str, source_dirs: List[Path]) -> Optional[
         if not src.exists() or not src.is_dir():
             continue
 
-        # 1. Direct subfolder
         direct = src / canon_name
         if direct.exists() and direct.is_dir():
             return direct
@@ -142,7 +251,6 @@ def find_skill_in_sources(skill_name: str, source_dirs: List[Path]) -> Optional[
         if direct_raw.exists() and direct_raw.is_dir():
             return direct_raw
 
-        # 2. Search one or two levels deep
         try:
             for entry in src.iterdir():
                 if entry.is_dir():
@@ -158,25 +266,30 @@ def find_skill_in_sources(skill_name: str, source_dirs: List[Path]) -> Optional[
 
 
 def audit_workflow_skills(
-    workflow_path: Optional[Path] = None,
+    workflow_path: Optional[Path | str] = None,
     platform: PlatformType = PlatformType.ALL,
     custom_paths: Optional[List[str]] = None,
     config: Optional[AppConfig] = None,
+    profile_path: Optional[Path | str] = None,
+    profile: Optional[WorkflowProfile] = None,
 ) -> WorkflowAuditResult:
     """Audit local skills against workflow specifications.
-    
+
     Raises:
-        FileNotFoundError: If workflow file cannot be located.
-        ValueError: If workflow file is too large.
+        FileNotFoundError: If workflow file or explicit profile cannot be located.
+        ValueError: If workflow file or profile is invalid / too large.
     """
-    target_workflow = workflow_path
+    prof = profile if profile is not None else load_workflow_profile(profile_path=profile_path)
+    aliases = {k.lower(): v for k, v in prof.aliases.items()}
+
+    target_workflow = Path(workflow_path) if workflow_path is not None else None
     if not target_workflow:
-        target_workflow = find_default_workflow_file()
+        target_workflow = find_default_workflow_file(profile=prof)
         if not target_workflow:
             raise FileNotFoundError("ERR_WORKFLOW_NOT_FOUND: workflow.md not found in workspace")
 
     target_workflow = target_workflow.resolve()
-    required_skill_names = parse_workflow_requirements(target_workflow)
+    required_skill_names = parse_workflow_requirements(target_workflow, profile=prof)
 
     # Scan local skills
     scan_res = scan_skills(platform=platform, custom_paths=custom_paths, config=config)
@@ -194,13 +307,12 @@ def audit_workflow_skills(
 
     for name in required_skill_names:
         lookup_key = name.lower()
-        canon_lookup = SKILL_ALIASES.get(lookup_key, lookup_key)
+        canon_lookup = aliases.get(lookup_key, lookup_key).lower()
 
         matched_entity = local_skills_map.get(lookup_key) or local_skills_map.get(canon_lookup)
 
         if matched_entity:
             skill_dir = Path(matched_entity.path)
-            # Audit structural completeness of this installed skill
             try:
                 sub_audit = audit_skill(skill_dir)
                 if sub_audit.is_compliant:
@@ -260,20 +372,36 @@ def complete_workflow_skills(
     target_dir: Optional[Path] = None,
     skill_sources: Optional[List[Path]] = None,
     dry_run: bool = True,
+    selected_skills: Optional[List[str]] = None,
 ) -> WorkflowCompleteResult:
-    """Auto-complete missing or incomplete workflow skills.
-    
+    """Auto-complete missing or incomplete workflow skills (optionally filtered by selected_skills).
+
     If source skill directory is found in skill_sources, copy it.
     Otherwise, generate standard compliant SKILL.md skeleton and directories.
     """
-    # Determine target destination directory for missing skills
+    selected_filter: Optional[Set[str]] = None
+    if selected_skills is not None:
+        selected_filter = set()
+        for s in selected_skills:
+            if s and s.strip():
+                low = s.strip().lower()
+                selected_filter.add(low)
+                selected_filter.add(SKILL_ALIASES.get(low, low).lower())
+        if not selected_filter:
+            return WorkflowCompleteResult(
+                success=True,
+                dry_run=dry_run,
+                completed_skills=[],
+                created_skeletons=[],
+                modified_files=[],
+                diff_summary=None,
+            )
+
     dest_dir = target_dir
     if not dest_dir:
-        # Default destination: .agents/skills in current workspace
         dest_dir = Path.cwd() / ".agents" / "skills"
     dest_dir = dest_dir.resolve()
 
-    # Determine candidate source directories
     candidate_sources: List[Path] = list(skill_sources or [])
     default_sources = [
         Path.cwd() / "skill-packs",
@@ -294,14 +422,14 @@ def complete_workflow_skills(
             continue
 
         skill_name = req.name
+        if selected_filter is not None and skill_name.lower() not in selected_filter:
+            continue
 
         if req.status == WorkflowSkillStatus.MISSING:
-            # Check candidate sources
             found_src = find_skill_in_sources(skill_name, candidate_sources)
 
             target_skill_path = dest_dir / skill_name
             if found_src and found_src.resolve() != target_skill_path.resolve():
-                # Copy from source
                 diff_snippets.append(f"--- [COPY] {skill_name}\n+++ from {found_src} -> {target_skill_path}\n")
                 if not dry_run:
                     try:
@@ -315,13 +443,11 @@ def complete_workflow_skills(
                     completed_skills.append(skill_name)
                     modified_files.append(str(target_skill_path))
             else:
-                # Generate skeleton
                 diff_snippets.append(f"--- [SKELETON] {skill_name}\n+++ create {target_skill_path}/SKILL.md\n")
                 if not dry_run:
                     try:
                         dest_dir.mkdir(parents=True, exist_ok=True)
                         target_skill_path.mkdir(parents=True, exist_ok=True)
-                        # Write initial SKILL.md so indexer engine can audit and complete missing sections/subdirs
                         skill_md = target_skill_path / "SKILL.md"
                         initial_content = (
                             f"---\nname: {skill_name}\ndescription: Auto-generated skill for {skill_name}\n---\n\n"
@@ -345,7 +471,6 @@ def complete_workflow_skills(
                     modified_files.append(str(target_skill_path / "SKILL.md"))
 
         elif req.status == WorkflowSkillStatus.INCOMPLETE and req.installed_path:
-            # Complete missing sections/dirs in existing skill
             skill_path = Path(req.installed_path)
             diff_snippets.append(f"--- [COMPLETE] {skill_name} at {skill_path}\n")
             if not dry_run:
