@@ -180,3 +180,22 @@ docker compose down
     - `python-pkg`：**0 項漏洞**。
     - `fixable CRITICAL / HIGH`：**`{"CRITICAL": 0, "HIGH": 0}`**（剩餘 `1 CRITICAL + 92 HIGH` 皆為 Debian `bookworm-slim 12.15` 上游未提供修復版本之系統層條目）。
 - [x] **文件齊備**：`docs/06_deployment_guide.md` 與 `docs/07_changelog.md` 已完整更新。
+
+
+### 6.3 v0.5.0 Track B 連續 3 次健康探針與 Trivy 安全掃描實測 (`Full Auto CP-0 ~ CP-5`)
+
+- **容器映像建置與最小權限檢核**：
+  - 映像檔：`skill-manager:0.5.0`（多階段建置 Non-root `appuser`，Python `3.15.2`）。
+  - 執行身分：`uid=1000(appuser) gid=1000(appgroup) groups=1000(appgroup)`。
+- **連續 3 次容器健康探針（`docker run --rm skill-manager:0.5.0 healthcheck --format json`，3/3 PASSED）**：
+  ```json
+  {
+    "status": "healthy",
+    "code": 200,
+    "version": "0.5.0",
+    "python": "3.15.2"
+  }
+  ```
+- **Trivy 容器映像掃描**：
+  - `trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 skill-manager:0.5.0` ➔ Exit Code `0`（`0` 項可修復 Debian/Python HIGH/CRITICAL 漏洞、`0` Secrets）。
+  - 全掃描統計（含上游 Debian `bookworm-slim 12.15` 未發布修復版項目）：`TOTAL = 93`、`FIXABLE = 0`。

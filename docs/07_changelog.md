@@ -4,6 +4,30 @@
 
 ---
 
+## [0.5.0] - 2026-12-08
+
+### Added (新增功能 — Track B 自用完整版強化)
+- **自用分布套件與可注入工作流 Profile (`distributions/personal/`, `src/skill_manager/core/workflow_profile.py`) (FR-21, AC-21, EC-23, EC-24, EC-26, EC-28)**：
+  - 建立 `distributions/personal/plugin.json`（`skill-manager-personal`、`0.5.0`）、`distributions/personal/profiles/multi_agent_workflow.toml` 與 `distributions/personal/rules/AGENTS.md`，維持與 `distributions/marketplace/`（`0.4.0`）之雙軌物理隔離（`export_marketplace.sh` 零外洩）。
+  - 新增 `WorkflowProfile` 與 `load_workflow_profile()`（Python 3.11+ `tomllib`），具備 1 MB 檔案上限、欄位型別檢核與 CWE-22 路徑跳脫防禦。
+- **工作流解析強化與 CLI `--profile` (`src/skill_manager/core/workflow_auditor.py`, `src/skill_manager/cli.py`) (FR-22, AC-22, EC-22..26, NFR-15)**：
+  - `find_default_workflow_file()` 支援 `.workflow/Workflow-for-Agent/{multi_agent_workflow,workflow}.md` 與 `Workflow-for-Agent/` 預設探測並執行 `is_relative_to(base)` CWE-22 containment。
+  - `parse_workflow_requirements()` 支援中文全形標點、`<br>` 表格斷行、跨行逗號接續表格、`skills/<name>/<doc>.md`、Global Meta 樹狀清單與無冒號反引號綁定，同時過濾散文誤抽與規格/工單 ID，於實檔 `multi_agent_workflow.md` 完整抽出全部 11 項核心工作流技能（耗時 `<= 200ms`）。
+  - `complete_workflow_skills()` 支援 `selected_skills` 選擇性補全（空清單 0 寫入）；`cli.py` `workflow-audit` 新增 `--profile / -P`、`tui` 新增 `--workflow / -w` 與 `--profile / -P`。
+- **彈性 `index.md` Schema 解析與雙語同義比對 (`src/skill_manager/core/indexer.py`) (FR-23, AC-23, EC-24..26)**：
+  - `parse_index_schema()` 支援可選 YAML Frontmatter（`required_fields`、`required_sections`、`recommended_dirs`，含 `[]` 與 CWE-22 目錄攔截）、本文元標題目錄／欄位抽取（含 `- none` / `- 無`）與自訂中英文 H2/H3 區段。
+  - `is_section_matching()` 支援中文否定前綴排除（`非/不/無`）及雙語同義詞群組比對。
+- **TUI `#tab-workflows` `WorkflowView` 正式掛載與非同步選擇性補全 (`src/skill_manager/core/async_adapter.py`, `src/skill_manager/tui/widgets/workflow_view.py`, `src/skill_manager/tui/app.py`) (FR-24, AC-24, EC-22, EC-27, EC-28, NFR-16)**：
+  - 修復 `async_audit_workflow` 與 `async_complete_workflow` 簽章與參數透傳。
+  - `WorkflowView` 新增預覽 Diff（`#btn-preview-selected`）、重整（`#btn-refresh-workflow`）與 `#workflow-diff-panel`；`SkillManagerApp`（`SUB_TITLE = "v0.5.0"`）於 `#tab-workflows` 掛載 `WorkflowView`，串接啟動非同步稽核、Diff 預覽、選擇性補全套用與狀態即時更新。
+
+### Verified (Full Auto `CP-0` ~ `CP-5` 驗證)
+- **階段 1–2**：W4 Clean-Room R3 規格冷讀 `BLOCKING_COUNT: 0`，W4 Gate 2 自動對齊審查 `PASS`（`0 Critical / 0 Important`）。
+- **階段 3B**：`tools/run_stage3b.py --round all` 回傳 `Exit Code 0`（`R1/R2/R3` 全過，全域覆蓋率 `85.6%`、核心模組平均 `90.93%`、`EC-01`–`EC-28` 對應率 `100%`），`tests/integration` + `tests/tools` `30 passed, 10 subtests passed`。
+- **階段 4–5**：`tools/run_stage4.py` 回傳 `Exit Code 0`（0 阻擋弱點）；`skill-manager:0.5.0` 容器通過連續 3 次 `healthcheck` HTTP 200 / `healthy` 實測，Trivy 掃描 0 項可修復 HIGH/CRITICAL 漏洞。
+
+---
+
 ## [0.4.0] - 2026-12-07
 
 ### Added (新增功能)
