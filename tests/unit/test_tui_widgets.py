@@ -227,3 +227,46 @@ async def test_remote_search_view_debounce_and_timeout():
 
             status_lbl = rview.query_one("#remote-status-bar")
             assert "timeout" in str(status_lbl.render()).lower() or "error" in str(status_lbl.render()).lower()
+
+
+@pytest.mark.anyio
+@pytest.mark.r1
+async def test_workflow_view_preview_and_refresh_buttons():
+    """T-R1-AC-24: WorkflowView emits dry_run=True on preview and RefreshRequested on refresh."""
+    audit_res = WorkflowAuditResult(
+        workflow_path="workflow.md",
+        total_required=1,
+        installed_count=0,
+        missing_count=1,
+        incomplete_count=0,
+        skills=[WorkflowSkillRequirement(name="skill-x", status=WorkflowSkillStatus.MISSING)],
+    )
+    events = []
+    refreshed = []
+
+    class HostApp(App):
+        def compose(self) -> ComposeResult:
+            yield WorkflowView(id="wf-view")
+
+        def on_workflow_view_selective_completion_requested(
+            self, event: WorkflowView.SelectiveCompletionRequested
+        ) -> None:
+            events.append((list(event.selected_skill_names), event.dry_run))
+
+        def on_workflow_view_refresh_requested(self, event: WorkflowView.RefreshRequested) -> None:
+            refreshed.append(True)
+
+    app = HostApp()
+    async with app.run_test() as pilot:
+        wf = app.query_one("#wf-view", WorkflowView)
+        wf.set_audit_result(audit_res)
+        wf.set_diff_preview("+ new skill")
+        assert "new skill" in str(wf.query_one("#workflow-diff-panel").render())
+
+        wf.query_one("#btn-preview-selected").press()
+        await pilot.pause()
+        assert events == [(["skill-x"], True)]
+
+        wf.query_one("#btn-refresh-workflow").press()
+        await pilot.pause()
+        assert refreshed == [True]
