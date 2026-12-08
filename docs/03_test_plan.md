@@ -248,3 +248,18 @@ R3 負責驗證跨模組端到端（End-to-End）整合流程、乾淨環境全�
 | `tests/unit/test_export_marketplace.py` | `AC-20`, `EC-15`, `EC-19`, `NFR-13`, `NFR-14` | 驗證淨化匯出體積 ≤ 512 KB、禁入開發資產攔截與 `--sync-branch marketplace --dry-run` 隔離機制。 |
 | `tests/integration/test_e2e_workflow.py` | `R3` (`AC-19`, `AC-20`, `EC-19`, `EC-20`, `NFR-11`, `NFR-13`) | 端到端驗證無 `skill-manager`/`uvx` 下 `sm.sh` -> `fallback_cli.py` (`healthcheck`, `scan`, `audit`, `workflow-audit`) 及 `export_marketplace.sh` 潔淨輸出。 |
 
+
+
+---
+
+## 8. v0.5.0 Track B 自用完整版強化測試計畫 (`FR-21` ~ `FR-24`, `EC-22` ~ `EC-28`, `NFR-15` ~ `NFR-16`)
+
+| 測試腳本 | 涵蓋規格與邊界 ID | 測試目標與驗證重點 |
+| :--- | :--- | :--- |
+| `tests/unit/test_packaging_v4.py` | `AC-15`, `AC-21` | 驗證 `pyproject.toml` 與 `skill_manager.__version__` 升級至 `0.5.0`，`textual` 維持 `[tui]` 選配。 |
+| `tests/unit/test_personal_profile.py` | `AC-21`, `EC-23`, `EC-24`, `EC-26`, `EC-28` | 驗證 `distributions/personal/` 構件與 `multi_agent_workflow.toml` 載入、1MB 超限、壞 TOML/型別、CWE-22 路徑攔截與 `export_marketplace.sh` 零外洩。 |
+| `tests/unit/test_indexer.py` | `AC-23`, `EC-24`, `EC-25`, `EC-26` | 驗證 YAML Frontmatter、`recommended_dirs: []`、自訂中英文標題、中文否定前綴（`非操作指南`）、雙語同義映射與 CWE-22 目錄攔截。 |
+| `tests/unit/test_workflow_auditor.py` | `AC-22`, `NFR-15`, `EC-22`, `EC-24`, `EC-25`, `EC-26` | 驗證 `.workflow/Workflow-for-Agent/` 自動探測與 11 核心技能萃取（`<= 200ms`）、全形標點/`<br>`/跨行表格、散文防誤抽、`selected_skills` 篩選與 CWE-22 邊界。 |
+| `tests/unit/test_cli_workflow.py` & `test_cli_mode.py` | `AC-22`, `AC-15` | 驗證 `workflow-audit --profile`（含無效 Profile 退出碼 `2`）與 `healthcheck` 版號 `0.5.0`。 |
+| `tests/unit/test_async_adapter.py`, `test_tui_widgets.py`, `test_tui_app.py` | `AC-24`, `NFR-16`, `EC-22`, `EC-27`, `EC-28` | 驗證 `async_audit_workflow`/`async_complete_workflow` 併發簽章、`WorkflowView` 預覽/重整/Diff 面板、`#tab-workflows` 掛載與選擇性補全（`<= 2.0s`）、空選/無工作流/權限錯誤容錯與 `tui --workflow/--profile`。 |
+| `tests/integration/test_e2e_workflow.py` | `R3` (`AC-21`..`AC-24`, `EC-25`, `EC-28`) | 端到端驗證 Track B 個人 Profile + `.workflow/Workflow-for-Agent/` 語法 + 彈性 `index.md` + 選擇性補全 + Marketplace 雙軌隔離。 |

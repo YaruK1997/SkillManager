@@ -1,0 +1,58 @@
+{
+  "stage_id": "STAGE_2",
+  "compiled_at": "2026-12-08T07:20:40+00:00",
+  "dev_head_tree": "git-tree:750683e09f9c2c23e32bfe0701cb89ba8acb916d",
+  "completed_tasks": [
+    {
+      "task_id": "T-S2-V4-01-DEPS",
+      "summary": "pyproject.toml requires-python>=3.11, version 0.4.0, textual moved to [tui] & [dev] extras.",
+      "modified_files": [
+        "pyproject.toml",
+        "src/skill_manager/__init__.py",
+        "tests/unit/test_packaging_v4.py"
+      ]
+    },
+    {
+      "task_id": "T-S2-V4-02-CONFIG-PATHS",
+      "summary": "Added ~/.gemini/config/{skills,plugins} and discover_workspace_skill_paths(max_upward_levels=10) with ANTIGRAVITY inference.",
+      "modified_files": [
+        "src/skill_manager/config.py",
+        "src/skill_manager/core/scanner.py",
+        "tests/unit/test_config.py",
+        "tests/unit/test_scanner.py"
+      ]
+    },
+    {
+      "task_id": "T-S2-V4-03-CLI-POLICY",
+      "summary": "Added restore_last->CUSTOM alias and platform_semantics_note to cli.py mode; added [tui] install hint exit 1.",
+      "modified_files": [
+        "src/skill_manager/cli.py",
+        "tests/unit/test_cli_mode.py"
+      ]
+    },
+    {
+      "task_id": "T-S2-V4-04-INDEXER-FALLBACK",
+      "summary": "Added _discover_parent_index_path fallback in audit_skill/complete_skill; explicit bad index still raises IndexSchemaError.",
+      "modified_files": [
+        "src/skill_manager/core/indexer.py",
+        "tests/unit/test_indexer.py"
+      ]
+    },
+    {
+      "task_id": "T-S2-V4-05-MARKETPLACE-PKG",
+      "summary": "Created distributions/marketplace/ (plugin.json, logo.svg, AGENTS.md, SKILL.md, sm.sh, zero-dep fallback_cli.py).",
+      "modified_files": [
+        "distributions/marketplace/",
+        "tests/unit/test_marketplace_plugin.py"
+      ]
+    },
+    {
+      "task_id": "T-S2-V4-06-EXPORT-BRANCH",
+      "summary": "Added scripts/export_marketplace.sh with source+output validation, <=512KB guard, and isolated mktemp git branch sync.",
+      "modified_files": [
+        "scripts/export_marketplace.sh",
+        "tests/unit/test_export_marketplace.py"
+      ]
+    }
+  ]
+}

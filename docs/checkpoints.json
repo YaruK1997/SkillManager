@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "execution_mode": "FULL_AUTO",
-  "last_good_checkpoint": "CP-1",
+  "last_good_checkpoint": "CP-2",
   "total_rollbacks": 0,
   "rollback_history": [],
   "checkpoints": [
@@ -40,6 +40,24 @@
         "docs/cache/"
       ],
       "verification_note": "v0.5.0 Track B spec/plan/DAG validated; R1-R3 passed (0 blocking)"
+    },
+    {
+      "name": "CP-2",
+      "stage": "STAGE_2",
+      "git_tag": "cp/CP-2-20261208_072040",
+      "commit_sha": "f7bcc25c8794b868e5b42d9178deafcbffa78179",
+      "created_at": "2026-12-08T07:20:40+00:00",
+      "rollback_count": 0,
+      "snapshot_dir": ".scratch/checkpoints/CP-2",
+      "snapshot_files": [
+        "docs/00_task_dag.json",
+        "docs/01_spec.md",
+        "docs/01_plan.md",
+        "docs/stage_state.json",
+        "gates.yml",
+        "docs/cache/"
+      ],
+      "verification_note": "All v0.5.0 Track B worktrees merged; W4 automated Gate 2 review passed (0 Critical/Important)"
     }
   ]
 }

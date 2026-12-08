@@ -181,7 +181,7 @@ async def test_t_r1_ac_24_tui_tab_workflows_selective_completion(tmp_path):
         assert wf_one_item.status == WorkflowSkillStatus.INSTALLED
 
     elapsed = time.perf_counter() - t0
-    assert elapsed <= 5.0
+    assert elapsed <= 2.0
 
 
 @pytest.mark.anyio
