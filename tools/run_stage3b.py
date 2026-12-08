@@ -34,7 +34,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from tools.defect_logger import DefectLogger, DefectRecord, utc_now_iso  # noqa: E402
-from tools.router import read_json, write_json  # noqa: E402
+from tools.router import load_yaml_or_json, read_json, write_json  # noqa: E402
 
 
 class Stage3BExitCode(IntEnum):
@@ -84,67 +84,6 @@ DEFAULT_GATES_CONFIG: dict[str, Any] = {
         },
     }
 }
-
-
-def load_yaml_or_json(path: Path, default: dict[str, Any]) -> dict[str, Any]:
-    """載入 `gates.yml`（支援 JSON 相容格式、PyYAML 或內建輕量縮排 YAML 解析器）。"""
-    if not path.is_file():
-        return json.loads(json.dumps(default))
-    raw = path.read_text(encoding="utf-8").strip()
-    if not raw:
-        return json.loads(json.dumps(default))
-
-    # 1. 優先嘗試 JSON
-    if raw.startswith("{"):
-        return json.loads(raw)
-
-    # 2. 嘗試 PyYAML (若環境已安裝)
-    try:
-        import yaml  # type: ignore
-        parsed = yaml.safe_load(raw)
-        if isinstance(parsed, dict):
-            return parsed
-    except Exception:
-        pass
-
-    # 3. 內建輕量確定性 YAML 解析兜底（支援巢狀 dict、行內陣列 [a, b]、數值與字串）
-    result = json.loads(json.dumps(default))
-    stack: list[tuple[int, dict[str, Any]]] = [(-1, result)]
-
-    for line in raw.splitlines():
-        clean = line.split("#", 1)[0].rstrip()
-        if not clean.strip() or ":" not in clean:
-            continue
-        indent = len(clean) - len(clean.lstrip(" "))
-        key, val_str = [part.strip() for part in clean.strip().split(":", 1)]
-
-        while len(stack) > 1 and indent <= stack[-1][0]:
-            stack.pop()
-        current_dict = stack[-1][1]
-
-        if not val_str:
-            if key not in current_dict or not isinstance(current_dict[key], dict):
-                current_dict[key] = {}
-            stack.append((indent, current_dict[key]))
-        else:
-            current_dict[key] = _parse_scalar_or_list(val_str)
-
-    return result
-
-
-def _parse_scalar_or_list(val: str) -> Any:
-    if val.startswith("[") and val.endswith("]"):
-        inner = val[1:-1].strip()
-        if not inner:
-            return []
-        return [_parse_scalar_or_list(x.strip()) for x in inner.split(",")]
-    if val.lower() in ("true", "false"):
-        return val.lower() == "true"
-    if re.fullmatch(r"-?\d+", val):
-        return int(val)
-    if re.fullmatch(r"-?\d+\.\d+", val):
-        return float(val)
-    return val.strip("\"'")
 
 
 class Stage3BRunner:
@@ -236,7 +175,11 @@ class Stage3BRunner:
         except ImportError:
             has_pytest = False
 
-        if has_pytest:
+        if (
+            has_pytest
+            and (self.root / "src" / "skill_manager").is_dir()
+            and (self.root / "tests" / "unit").is_dir()
+        ):
             cov_file = self.root / ".scratch" / "coverage.json"
             cov_file.parent.mkdir(parents=True, exist_ok=True)
             cmd = [
@@ -379,16 +322,88 @@ class Stage3BRunner:
             for ec in missing_ecs
         ]
 
+    def _compute_src_digest(self) -> str:
+        """計算 `src/` 目錄之確定性內容摘要，供 `.scratch/review/review_request.json` 與 `prepare-review` 對齊。"""
+        proc = subprocess.run(
+            ["git", "rev-parse", "HEAD:src"],
+            cwd=str(self.root),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return f"git-tree:{proc.stdout.strip()}"
+        import hashlib
+        h = hashlib.sha256()
+        src_dir = self.root / "src"
+        if src_dir.is_dir():
+            for p in sorted(src_dir.rglob("*")):
+                if p.is_file():
+                    h.update(p.relative_to(self.root).as_posix().encode("utf-8"))
+                    h.update(p.read_bytes())
+        return f"sha256:{h.hexdigest()}"
+
+    def _prepare_review_request(self, gates: dict[str, Any]) -> dict[str, Any]:
+        """
+        產生或更新 `.scratch/review/review_request.json`，標註推薦的增量 diff 基準 (`approved_git_sha` / `src_digest`)
+        供 `tools/router.py prepare-review --stage 3B` 使用，並保留呼叫端預先寫入的覆寫值。
+        """
+        req_file = self.review_dir / "review_request.json"
+        existing = read_json(req_file, default={})
+        if not isinstance(existing, dict):
+            existing = {}
+
+        manifest = read_json(self.root / ".scratch" / "cache" / "cache_manifest.json", default={}) or {}
+        baseline_sha = manifest.get("review_baseline", {}).get("last_approved_commit_sha")
+
+        if not baseline_sha:
+            ledger = read_json(self.docs_dir / "checkpoints.json", default={}) or {}
+            cp2 = next((c for c in ledger.get("checkpoints", []) if c.get("name") == "CP-2"), None)
+            if cp2:
+                baseline_sha = cp2.get("commit_sha")
+
+        head_proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(self.root),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        head_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else None
+
+        approved_sha = existing.get("approved_git_sha") or baseline_sha
+        src_digest = existing.get("src_digest") or self._compute_src_digest()
+
+        payload = {
+            **existing,
+            "stage": "3B",
+            "round": "R3",
+            "approved_git_sha": approved_sha,
+            "recommended_base_ref": existing.get("recommended_base_ref") or approved_sha,
+            "head_sha": head_sha,
+            "src_digest": src_digest,
+            "block_on": gates.get("review", {}).get("block_on", ["Critical", "Important"]),
+            "updated_at": utc_now_iso(),
+        }
+        write_json(req_file, payload)
+        return payload
+
     def _evaluate_independent_review(self, gates: dict[str, Any]) -> tuple[bool, list[dict[str, Any]], str]:
         """
         R3 獨立審查檢核：
-        若設定了 `review.command` 則先執行該指令，接著讀取 `.scratch/review/review_result.json`。
+        先更新 `.scratch/review/review_request.json` 推薦基準，若設定了 `review.command` 則執行該指令，
+        接著讀取 `.scratch/review/review_result.json`。
         回傳 `(format_valid, review_defects, error_detail)`。
         """
         review_cfg = gates.get("review", {})
         cmd_str = review_cfg.get("command", "").strip()
         block_severities = set(review_cfg.get("block_on", ["Critical", "Important"]))
         review_file = self.review_dir / "review_result.json"
+
+        try:
+            self._prepare_review_request(gates)
+        except Exception:
+            pass
 
         if cmd_str:
             proc = subprocess.run(cmd_str, cwd=str(self.root), shell=True, text=True, capture_output=True)
