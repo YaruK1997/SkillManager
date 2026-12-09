@@ -25,7 +25,9 @@ from textual.widgets import (
 from skill_manager.config import AppConfig
 from skill_manager.core.async_adapter import (
     async_audit_skill,
+    async_audit_workflow,
     async_complete_skill,
+    async_complete_workflow,
     async_scan_skills,
     async_toggle_skill_mode,
 )
@@ -36,7 +38,10 @@ from skill_manager.models import (
     ScanResult,
     SkillEntity,
     SkillExecutionMode,
+    WorkflowAuditResult,
+    WorkflowSkillStatus,
 )
+from skill_manager.tui.widgets.workflow_view import WorkflowView
 
 
 TUI_CSS = """
@@ -120,7 +125,7 @@ class SkillManagerApp(App):
     """Full-featured interactive TUI dashboard for local AI skills."""
 
     TITLE = "SkillManager Dashboard"
-    SUB_TITLE = "v0.3.0"
+    SUB_TITLE = "v0.5.0"
     CSS = TUI_CSS
 
     BINDINGS = [
@@ -146,14 +151,21 @@ class SkillManagerApp(App):
         config: Optional[AppConfig] = None,
         custom_paths: Optional[List[str]] = None,
         platform: PlatformType = PlatformType.ALL,
+        workflow_path: Optional[Path | str] = None,
+        workflow_profile_path: Optional[Path | str] = None,
+        workflow_target_dir: Optional[Path | str] = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.config = config or AppConfig()
         self.custom_paths = custom_paths
         self.platform = platform
+        self.workflow_path = Path(workflow_path) if workflow_path else None
+        self.workflow_profile_path = Path(workflow_profile_path) if workflow_profile_path else None
+        self.workflow_target_dir = Path(workflow_target_dir) if workflow_target_dir else None
         self.skills: List[SkillEntity] = []
         self.selected_skill: Optional[SkillEntity] = None
+        self.workflow_audit_result: Optional[WorkflowAuditResult] = None
         self.is_screen_too_small: bool = False
 
     def compose(self) -> ComposeResult:
@@ -179,7 +191,7 @@ class SkillManagerApp(App):
                                 Static("[dim]Unified diff & health view...[/dim]", id="diff-panel")
                             )
                 with TabPane("Workflows [2]", id="tab-workflows"):
-                    yield Static("Workflow auditor view placeholder", id="workflow-panel")
+                    yield WorkflowView(workflow_path=self.workflow_path, id="workflow-view")
                 with TabPane("Remote Search [3]", id="tab-remote"):
                     yield Static("Remote search view placeholder", id="remote-panel")
                 with TabPane("Audit / Diff [4]", id="tab-audit"):
@@ -187,10 +199,11 @@ class SkillManagerApp(App):
         yield Footer()
 
     async def on_mount(self) -> None:
-        """Mount event hook: check initial dimensions and launch background scan."""
+        """Mount event hook: check initial dimensions and launch background scan + workflow audit."""
         if self.size:
             self.check_terminal_size(self.size.width, self.size.height)
         self.run_worker(self._async_load_skills(), exclusive=True)
+        self.run_worker(self._async_load_workflow(), exclusive=False)
 
     def on_resize(self, event: Resize) -> None:
         """Handle screen resizing to detect sub-80x24 boundary (EC-14)."""
@@ -217,10 +230,10 @@ class SkillManagerApp(App):
             pass
         return too_small
 
-    async def _async_load_skills(self) -> None:
+    async def _async_load_skills(self, force_refresh: bool = False) -> None:
         """Background worker to scan skills without blocking UI (NFR-06)."""
         try:
-            if not self.skills:
+            if not self.skills or force_refresh:
                 res: ScanResult = await async_scan_skills(
                     platform=self.platform,
                     custom_paths=self.custom_paths,
@@ -230,6 +243,84 @@ class SkillManagerApp(App):
             self._update_skill_list()
         except Exception as e:
             self.notify(f"Failed to scan skills: {e}", severity="error")
+
+    async def _async_load_workflow(self) -> None:
+        """Background worker to audit workflow specification without blocking UI (NFR-16)."""
+        try:
+            wf_view = self.query_one("#workflow-view", WorkflowView)
+        except Exception:
+            return
+
+        wf_view.set_status("Auditing workflow specification...")
+        try:
+            c_paths = list(self.custom_paths or [])
+            if self.workflow_target_dir is not None:
+                t_str = str(self.workflow_target_dir)
+                if t_str not in c_paths:
+                    c_paths.append(t_str)
+            res = await async_audit_workflow(
+                workflow_path=self.workflow_path,
+                platform=self.platform,
+                custom_paths=c_paths or None,
+                config=self.config,
+                profile_path=self.workflow_profile_path,
+            )
+            self.workflow_audit_result = res
+            wf_view.set_audit_result(res)
+        except FileNotFoundError:
+            self.workflow_audit_result = None
+            wf_view.populate_items([])
+            wf_view.set_status("No workflow specification found in workspace.")
+        except Exception as e:
+            self.workflow_audit_result = None
+            wf_view.set_status(f"Workflow audit error: {e}")
+            self.notify(f"Workflow audit failed: {e}", severity="warning")
+
+    def on_workflow_view_refresh_requested(self, event: WorkflowView.RefreshRequested) -> None:
+        """Handle manual refresh request from WorkflowView."""
+        self.run_worker(self._async_load_workflow(), exclusive=False)
+
+    async def on_workflow_view_selective_completion_requested(
+        self, event: WorkflowView.SelectiveCompletionRequested
+    ) -> None:
+        """Execute preview (dry-run) or selective completion for checked workflow skills."""
+        try:
+            wf_view = self.query_one("#workflow-view", WorkflowView)
+        except Exception:
+            return
+
+        if not self.workflow_audit_result:
+            wf_view.set_status("No workflow specification loaded.")
+            self.notify("No workflow specification loaded", severity="warning")
+            return
+
+        if not event.selected_skill_names:
+            wf_view.set_status("No skills selected. Check at least one skill first.")
+            wf_view.set_diff_preview("[yellow]No skills selected.[/yellow]")
+            self.notify("No skills selected", severity="warning")
+            return
+
+        try:
+            comp_res = await async_complete_workflow(
+                audit_result=self.workflow_audit_result,
+                target_dir=self.workflow_target_dir,
+                dry_run=event.dry_run,
+                selected_skills=event.selected_skill_names,
+            )
+            diff_text = comp_res.diff_summary or "No changes required for selected skills."
+            if event.dry_run:
+                wf_view.set_diff_preview(f"[bold cyan]Preview Diff (Dry-run):[/bold cyan]\n```diff\n{diff_text}\n```")
+                wf_view.set_status(f"Preview ready for {len(comp_res.completed_skills)} skill(s).")
+            else:
+                for skill_name in comp_res.completed_skills:
+                    wf_view.update_item_status(skill_name, WorkflowSkillStatus.INSTALLED)
+                wf_view.set_diff_preview(f"[bold green]Applied Changes:[/bold green]\n```diff\n{diff_text}\n```")
+                wf_view.set_status(f"Completed {len(comp_res.completed_skills)} skill(s).")
+                self.notify(f"Completed {len(comp_res.completed_skills)} workflow skill(s)", severity="information")
+                await self._async_load_skills(force_refresh=True)
+        except Exception as e:
+            wf_view.set_status(f"Completion error: {e}")
+            self.notify(f"Workflow completion failed: {e}", severity="error")
 
     def _update_skill_list(self, filter_text: str = "") -> None:
         """Populate the skill ListView with status badges."""
@@ -368,7 +459,19 @@ class SkillManagerApp(App):
             self.notify(f"Audit error: {e}", severity="error")
 
     async def action_complete_skill(self) -> None:
-        """Action: Complete selected skill structure and show generated diff."""
+        """Action: Complete selected skill structure (or selected workflow skills in tab-workflows)."""
+        try:
+            tabs = self.query_one("#tabs", TabbedContent)
+            if tabs.active == "tab-workflows":
+                wf_view = self.query_one("#workflow-view", WorkflowView)
+                selected = wf_view.get_selected_skill_names()
+                await self.on_workflow_view_selective_completion_requested(
+                    WorkflowView.SelectiveCompletionRequested(selected, dry_run=False)
+                )
+                return
+        except Exception:
+            pass
+
         if not self.selected_skill:
             self.notify("No skill selected", severity="warning")
             return

@@ -1,7 +1,7 @@
 {
   "schema_version": "2.0.0",
   "current_stage": "STAGE_5",
-  "updated_at": "2026-12-07T05:35:15+00:00",
+  "updated_at": "2026-12-08T07:24:31+00:00",
   "human_gates": {
     "stage1_spec_dag_approved": true,
     "stage2_impl_review_approved": true
@@ -12,7 +12,11 @@
     "T-S2-V4-04-INDEXER-FALLBACK": "COMPLETED",
     "T-S2-V4-03-CLI-POLICY": "COMPLETED",
     "T-S2-V4-05-MARKETPLACE-PKG": "COMPLETED",
-    "T-S2-V4-06-EXPORT-BRANCH": "COMPLETED"
+    "T-S2-V4-06-EXPORT-BRANCH": "COMPLETED",
+    "T-S2-V5-01-PERSONAL-PROFILE": "COMPLETED",
+    "T-S2-V5-03-FLEXIBLE-INDEXER": "COMPLETED",
+    "T-S2-V5-02-WORKFLOW-AUDITOR": "COMPLETED",
+    "T-S2-V5-04-TUI-WORKFLOW-VIEW": "COMPLETED"
   },
   "stage3b_counters": {
     "total_repair_loops": 0,
@@ -22,5 +26,22 @@
   },
   "stage4_counters": {
     "vuln_retries": {}
+  },
+  "execution_mode": "FULL_AUTO",
+  "goal_command_active": true,
+  "task_attempts": {
+    "T-S2-V5-01-PERSONAL-PROFILE": 1,
+    "T-S2-V5-03-FLEXIBLE-INDEXER": 1,
+    "T-S2-V5-02-WORKFLOW-AUDITOR": 1,
+    "T-S2-V5-04-TUI-WORKFLOW-VIEW": 1
+  },
+  "full_auto_usage": {
+    "budget_scope": "router_dispatch_payload_estimate_only",
+    "estimated_dispatch_input_tokens": 153414,
+    "cumulative_input_tokens": 153414,
+    "worker_dispatches": 26,
+    "task_dispatches": 4,
+    "review_dispatches": 22,
+    "merge_fixer_dispatches": 0
   }
 }

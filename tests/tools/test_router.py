@@ -406,6 +406,412 @@ class TestHybridRouterAndCaching(unittest.TestCase):
         self.assertEqual(cli_code, int(RouterExitCode.OK))
         self.assertTrue((self.repo_root / "docs" / "cache" / "stage_2_digest.json").is_file())
 
+    # ------------------------------------------------------------------------
+    # 6. 測試 Block 2 / spec_slice 預算檢核、C3 task_memo 快取與 Delta 重試
+    # ------------------------------------------------------------------------
+
+    def test_block2_repo_map_and_spec_slice_budget_enforcement(self) -> None:
+        """驗證 Block 2 符號表嚴守 1,500 tokens 上限且保留 C1 前綴一致性，並檢核 spec_slice 800 tokens 上限。"""
+        # 1. 寫入包含 160 個模組的巨型 repo_symbol_map.json -> Block 2 必須壓縮至 <= 1,500 tokens
+        giant_files = {
+            f"src/mod_{i:03d}/handler.py": {
+                "sha256": f"sha256:{'a' * 64}",
+                "symbols": [
+                    {
+                        "kind": "function",
+                        "name": f"process_request_payload_{i:03d}",
+                        "signature": f"def process_request_payload_{i:03d}(payload: dict[str, Any], ctx: dict[str, str]) -> dict[str, Any]",
+                        "lines": [10, 85],
+                        "doc_head": "長篇文件字串不應消耗 Block 2 預算。",
+                    }
+                ],
+            }
+            for i in range(160)
+        }
+        write_json(self.router.paths.repo_symbol_map_file, {"schema_version": "1.0", "files": giant_files})
+
+        b1 = self.router.cache.build_c1_aligned_prompt("W3_CODER", {"task_id": "T-A"})
+        b2 = self.router.cache.build_c1_aligned_prompt("W3_CODER", {"task_id": "T-B"})
+        self.assertLessEqual(b1["repo_map_tokens"], 1500)
+        self.assertEqual(b1["c1_prefix_cache_key"], b2["c1_prefix_cache_key"])
+        self.assertNotIn("sha256:" + "a" * 16, b1["prompt_blocks"]["block2_stage_shared"])
+
+        # 2. 寫入 ~1,100 tokens 的 spec_slice (小於 8,000 但大於 800) -> 觸發 SPEC_SLICE_TOKEN_BUDGET_EXCEEDED
+        write_json(self.router.paths.repo_symbol_map_file, {"schema_version": "1.0", "files": {}})
+        medium_spec = "驗收條件細節說明 " * 320  # ~1,600 tokens (< 8,000, > 800)
+        self.router.paths.spec_file.write_text(f"- FR-50: {medium_spec}\n", encoding="utf-8")
+        self.router.cache.sync_caches(force=True)
+        write_json(self.router.paths.task_dag_file, {
+            "current_stage": "STAGE_2",
+            "human_gates": {"stage1_spec_dag_approved": True},
+            "tasks": [{
+                "task_id": "T-MED-SLICE",
+                "worker_role": "W2_ARCHITECT",
+                "title": "中等切片任務",
+                "depends_on": [],
+                "spec_refs": {"fr_ids": ["FR-50"], "ac_ids": [], "ec_ids": []},
+            }],
+        })
+        c_slice1, i_slice1 = self.router.prepare_task_dispatch("T-MED-SLICE")
+        self.assertEqual(c_slice1, RouterExitCode.SOFT_COMPACTION_NEEDED)
+        self.assertEqual(i_slice1["reason"], "SPEC_SLICE_TOKEN_BUDGET_EXCEEDED")
+
+        c_slice2, i_slice2 = self.router.prepare_task_dispatch(
+            "T-MED-SLICE",
+            soft_compacted_slice={"functional_requirements": {"FR-50": medium_spec}},
+        )
+        self.assertEqual(c_slice2, RouterExitCode.ESCALATE_TO_BRAIN)
+        self.assertEqual(i_slice2["reason"], "SPEC_SLICE_EXCEEDS_BUDGET_AFTER_SOFT_COMPACTION")
+
+    def test_c3_task_memo_cache_hit_clean_room_bypass_and_delta_retry(self) -> None:
+        """驗證 C3 task_memo 快取命中、W4 乾淨上下文旁路、Git 異動失效與 --retry-from 增量重試上下文。"""
+        from tools.defect_logger import DefectLogger
+
+        dag = {
+            "current_stage": "STAGE_1",
+            "tasks": [
+                {
+                    "task_id": "T-RECON-01",
+                    "worker_role": "W1_RESEARCHER",
+                    "title": "盤點認證模組",
+                    "depends_on": [],
+                    "spec_refs": {"fr_ids": ["FR-01"], "ac_ids": [], "ec_ids": []},
+                },
+                {
+                    "task_id": "T-REVIEW-01",
+                    "worker_role": "W4_REVIEWER_TESTER",
+                    "cacheable": True,  # 即使誤標 cacheable，W4 仍強制禁快取跳過
+                    "title": "獨立冷讀審查",
+                    "depends_on": [],
+                    "spec_refs": {"fr_ids": ["FR-01"], "ac_ids": ["AC-01"], "ec_ids": []},
+                },
+            ],
+        }
+        write_json(self.router.paths.task_dag_file, dag)
+
+        # 1. W1_RESEARCHER 首次派發 -> WORKER_DISPATCH_READY (10)
+        c1, _ = self.router.prepare_task_dispatch("T-RECON-01")
+        self.assertEqual(c1, RouterExitCode.WORKER_DISPATCH_READY)
+        write_json(self.router.paths.payloads_dir / "T-RECON-01_out.json", {
+            "task_id": "T-RECON-01",
+            "worker_role": "W1_RESEARCHER",
+            "status": "SUCCESS",
+            "modified_files": [],
+            "handover_summary": "AuthService 位於 src/auth/service.py:3-6。",
+        })
+        self.router.collect_task_result("T-RECON-01")
+
+        # 2. 相同 Git Tree 下重複派發 W1_RESEARCHER -> 直接命中 C3 task_memo 快取 (Exit 0)
+        c_hit, hit_info = self.router.prepare_task_dispatch("T-RECON-01")
+        self.assertEqual(c_hit, RouterExitCode.OK)
+        self.assertEqual(hit_info["status"], "CACHE_HIT_REUSED")
+        self.assertTrue(hit_info["tokens_saved"])
+
+        # 3. Clean-Room Bypass：W4_REVIEWER_TESTER 絕不可被快取跳過
+        c_w4_1, _ = self.router.prepare_task_dispatch("T-REVIEW-01")
+        self.assertEqual(c_w4_1, RouterExitCode.WORKER_DISPATCH_READY)
+        write_json(self.router.paths.payloads_dir / "T-REVIEW-01_out.json", {
+            "task_id": "T-REVIEW-01",
+            "worker_role": "W4_REVIEWER_TESTER",
+            "status": "SUCCESS",
+            "handover_summary": "冷讀完成。",
+        })
+        self.router.collect_task_result("T-REVIEW-01")
+        c_w4_2, _ = self.router.prepare_task_dispatch("T-REVIEW-01")
+        self.assertEqual(c_w4_2, RouterExitCode.WORKER_DISPATCH_READY)
+
+        # 4. 驗證 Delta 重試上下文（僅帶入缺陷 25~50 行精華 Snippet 與前次摘要）
+        logger = DefectLogger(self.repo_root)
+        recs = logger.record_defects("3B", [{
+            "kind": "FAIL",
+            "round": "R1",
+            "test_id": "T-R1-AC-01",
+            "location": "src/auth/service.py:5",
+            "error_msg": "AssertionError: False != True",
+            "snippet": "Traceback...\nAssertionError: False != True",
+        }])
+        ticket_id = recs[0].ticket_id
+
+        cli_retry = router_main([
+            "--root", str(self.repo_root),
+            "dispatch",
+            "--task-id", "T-RECON-01",
+            "--retry",
+            "--retry-from", ticket_id,
+        ])
+        self.assertEqual(cli_retry, int(RouterExitCode.WORKER_DISPATCH_READY))
+        retry_in = read_json(self.router.paths.payloads_dir / "T-RECON-01_in.json")
+        self.assertEqual(retry_in["dispatch_mode"], "DELTA_RETRY")
+        self.assertGreaterEqual(retry_in["attempt"], 2)
+        self.assertEqual(retry_in["delta_retry_context"]["defect_snippets"][0]["ticket_id"], ticket_id)
+
+    # ------------------------------------------------------------------------
+    # 7. 測試 prepare-review 切片派發、Clean-Room 旁路、超限分批與角色權限分離
+    # ------------------------------------------------------------------------
+
+    def test_prepare_review_slices_clean_room_alignment_and_oversized_batching(self) -> None:
+        """驗證 Stage 1/2/3B prepare-review 切片輸出、Clean-Room Bypass、review_request 對齊與 >8k diff 分批建議。"""
+        from tools.run_stage3b import Stage3BRunner
+
+        # 加入含 NFR 與長篇未標號背景文字的 01_spec.md，驗證 Stage 1 不盲灌原文
+        raw_prose = "冗長背景敘述段落，不應完整注入冷讀審查負載。" * 80
+        (self.repo_root / "docs" / "01_spec.md").write_text(
+            f"# 系統規格書\n\n{raw_prose}\n\n"
+            "- FR-01: 使用者登入驗證\n"
+            "- AC-01: [正常] Given 合法帳密, When 呼叫 /login, Then 回傳 200 與 token\n"
+            "- EC-01: Header 缺少 Authorization 時回傳 HTTP 401\n"
+            "- FR-02: 計費冪等扣款\n"
+            "- AC-02: [正常] Given 重複請求, When 重試, Then 僅扣款一次\n"
+            "- EC-02: 併發衝突回傳 HTTP 409\n"
+            "- NFR-01: 登入 P95 延遲 <= 150ms\n",
+            encoding="utf-8",
+        )
+        write_json(self.router.paths.task_dag_file, {
+            "current_stage": "STAGE_2",
+            "tasks": [{
+                "task_id": "T-AUTH-01",
+                "stage": "STAGE_2",
+                "worker_role": "W3_CODER",
+                "isolation": {"allowed_paths": ["src/auth/"]},
+                "spec_refs": {"fr_ids": ["FR-01"], "ac_ids": ["AC-01"], "ec_ids": ["EC-01"]},
+            }],
+        })
+        subprocess.run(["git", "add", "docs/01_spec.md"], cwd=str(self.repo_root), check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "[v1.0.0] docs: expand spec"],
+            cwd=str(self.repo_root),
+            check=True,
+            capture_output=True,
+        )
+
+        # 1. Stage 1：只抽取 --ids 指定之條文，Clean-Room 不重用快取
+        c1, info1 = self.router.prepare_review(stage="1", ids="FR-01,AC-01")
+        self.assertEqual(c1, RouterExitCode.WORKER_DISPATCH_READY)
+        self.assertTrue(info1["clean_room_bypass"])
+        rev1_payload = read_json(self.repo_root / info1["payload_in_file"])
+        self.assertIn("FR-01", rev1_payload["spec_slice"]["functional_requirements"])
+        self.assertIn("AC-01", rev1_payload["spec_slice"]["acceptance_criteria_gwt"])
+        self.assertNotIn("FR-02", rev1_payload["spec_slice"]["functional_requirements"])
+        self.assertEqual(rev1_payload["traceability_index"]["id_to_tasks"]["FR-01"], ["T-AUTH-01"])
+        self.assertNotIn("冗長背景敘述段落", json.dumps(rev1_payload, ensure_ascii=False))
+
+        c1_repeat, _ = self.router.prepare_review(stage="1", ids="FR-01,AC-01")
+        self.assertEqual(c1_repeat, RouterExitCode.WORKER_DISPATCH_READY)
+
+        # 2. 建立 CP-1 後提交源碼修改，驗證 Stage 2 自動解析 CP-1 與無 CP-1 時退回 HEAD~1
+        cp1_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(self.repo_root), text=True, capture_output=True, check=True
+        ).stdout.strip()
+        (self.repo_root / "src" / "auth" / "service.py").write_text(
+            '"""認證服務模組 v2。"""\n\n'
+            "class AuthService:\n"
+            "    def verify(self, token: str) -> bool:\n"
+            "        return bool(token and token.startswith('jwt-'))\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "src/auth/service.py"], cwd=str(self.repo_root), check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "[v1.0.0] feat: harden token check"],
+            cwd=str(self.repo_root),
+            check=True,
+            capture_output=True,
+        )
+        self.router.cache.sync_caches(force=False)
+
+        c2_fb, info2_fb = self.router.prepare_review(stage="2")
+        self.assertEqual(c2_fb, RouterExitCode.WORKER_DISPATCH_READY)
+        self.assertEqual(info2_fb["diff_base_resolved_from"], "HEAD~1")
+        self.assertIn("src/auth/service.py", info2_fb["changed_files"])
+        rev2_payload = read_json(self.repo_root / info2_fb["payload_in_file"])
+        self.assertEqual(rev2_payload["incremental_diff"]["file_diffs"][0]["path"], "src/auth/service.py")
+        self.assertTrue(rev2_payload["incremental_diff"]["file_diffs"][0]["symbols"])
+        self.assertIn("NFR-01", rev2_payload["spec_slice"]["non_functional_requirements"])
+
+        # 手動寫入 CP-1 指向前一個 SHA 並驗證 Stage 2 優先解析 CP-1
+        write_json(self.router.paths.checkpoints_file, {
+            "schema_version": "1.0",
+            "checkpoints": [{"name": "CP-1", "stage": "STAGE_1", "commit_sha": cp1_sha, "git_tag": "cp/CP-1-test"}],
+        })
+        c2_cp1, info2_cp1 = self.router.prepare_review(stage="2")
+        self.assertEqual(c2_cp1, RouterExitCode.WORKER_DISPATCH_READY)
+        self.assertEqual(info2_cp1["diff_base_resolved_from"], "CP-1")
+        self.assertEqual(info2_cp1["diff_base_ref"], cp1_sha)
+
+        # 3. 驗證 Stage 3B 與 run_stage3b._prepare_review_request 對齊 src_digest / approved_git_sha
+        write_json(self.router.paths.review_request_file, {"approved_git_sha": cp1_sha})
+        runner = Stage3BRunner(self.repo_root)
+        req_written = runner._prepare_review_request({"review": {"block_on": ["Critical", "Important"]}})
+        self.assertEqual(req_written["approved_git_sha"], cp1_sha)
+        self.assertTrue(req_written["src_digest"])
+
+        c3b, info3b = self.router.prepare_review(stage="3B")
+        self.assertEqual(c3b, RouterExitCode.WORKER_DISPATCH_READY)
+        self.assertEqual(info3b["diff_base_ref"], cp1_sha)
+        self.assertEqual(info3b["review_request_alignment"]["src_digest"], req_written["src_digest"])
+        rev3b_payload = read_json(self.repo_root / info3b["payload_in_file"])
+        self.assertEqual(sorted(rev3b_payload["spec_slice"]["acceptance_criteria_gwt"].keys()), ["AC-01"])
+
+        # 4. 超大型增量 Diff (>8,000 tokens) -> 觸發 Exit 12 與檔案級 --files 分批建議
+        pre_big_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=str(self.repo_root), text=True, capture_output=True, check=True
+        ).stdout.strip()
+        for idx, fname in enumerate(("big_a.py", "big_b.py", "big_c.py"), start=1):
+            lines = [f"def fn_{idx}_{k}(value_arg: int) -> int:\n    return value_arg + {k}" for k in range(260)]
+            (self.repo_root / "src" / "auth" / fname).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "add", "src/auth/big_a.py", "src/auth/big_b.py", "src/auth/big_c.py"],
+            cwd=str(self.repo_root),
+            check=True,
+        )
+        subprocess.run(
+            ["git", "commit", "-m", "[v1.0.0] feat: huge multi-file diff"],
+            cwd=str(self.repo_root),
+            check=True,
+            capture_output=True,
+        )
+        c_big, big_info = self.router.prepare_review(stage="2", base_ref=pre_big_sha)
+        self.assertEqual(c_big, RouterExitCode.SOFT_COMPACTION_NEEDED)
+        self.assertEqual(big_info["reason"], "REVIEW_INPUT_TOKEN_BUDGET_EXCEEDED")
+        self.assertGreater(big_info["estimated_tokens"], 8000)
+        self.assertGreaterEqual(len(big_info["suggested_file_batches"]), 2)
+
+        cli_chunk = router_main([
+            "--root", str(self.repo_root),
+            "prepare-review",
+            "--stage", "2",
+            "--base-ref", pre_big_sha,
+            "--files", "src/auth/big_a.py",
+            "--review-id", "REV-CHUNK-A",
+        ])
+        self.assertEqual(cli_chunk, int(RouterExitCode.WORKER_DISPATCH_READY))
+        chunk_payload = read_json(self.router.paths.payloads_dir / "REV-CHUNK-A_review_in.json")
+        self.assertEqual(chunk_payload["incremental_diff"]["changed_files"], ["src/auth/big_a.py"])
+        self.assertIn("src/auth/big_b.py", chunk_payload["incremental_diff"]["omitted_changed_files"])
+
+    def test_role_boundary_separation_architect_vs_coder(self) -> None:
+        """驗證 W2_ARCHITECT 可合法維護 gates.yml / tools/run_stage4.py 但禁改 src/；W3_CODER 禁改 gates.yml。"""
+        (self.repo_root / "tools").mkdir(exist_ok=True)
+        (self.repo_root / "tools" / "run_stage4.py").write_text("# stage4 stub\n", encoding="utf-8")
+        subprocess.run(["git", "add", "tools/run_stage4.py"], cwd=str(self.repo_root), check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "[v1.0.0] chore: add stage4 stub"],
+            cwd=str(self.repo_root),
+            check=True,
+            capture_output=True,
+        )
+
+        write_json(self.router.paths.task_dag_file, {
+            "current_stage": "STAGE_2",
+            "human_gates": {"stage1_spec_dag_approved": True},
+            "tasks": [
+                {
+                    "task_id": "T-ARCH-OK",
+                    "worker_role": "W2_ARCHITECT",
+                    "title": "維護閘門設定",
+                    "depends_on": [],
+                    "isolation": {
+                        "mode": "GIT_WORKTREE",
+                        "allowed_paths": ["gates.yml", "tools/run_stage4.py"],
+                        "forbidden_paths": [],
+                    },
+                    "spec_refs": {},
+                },
+                {
+                    "task_id": "T-ARCH-SRC",
+                    "worker_role": "W2_ARCHITECT",
+                    "title": "越權改源碼",
+                    "depends_on": [],
+                    "isolation": {
+                        "mode": "GIT_WORKTREE",
+                        "allowed_paths": ["gates.yml", "src/auth/"],
+                        "forbidden_paths": [],
+                    },
+                    "spec_refs": {},
+                },
+                {
+                    "task_id": "T-CODER-GATES",
+                    "worker_role": "W3_CODER",
+                    "title": "編碼員篡改閘門",
+                    "depends_on": [],
+                    "isolation": {
+                        "mode": "GIT_WORKTREE",
+                        "allowed_paths": ["src/auth/", "gates.yml"],
+                        "forbidden_paths": [],
+                    },
+                    "spec_refs": {},
+                },
+            ],
+        })
+
+        # 1. W2_ARCHITECT 合法修改 gates.yml 與 tools/run_stage4.py -> 驗收合併成功 (Exit 0)
+        c_arch_ok, d_arch_ok = self.router.prepare_task_dispatch("T-ARCH-OK")
+        self.assertEqual(c_arch_ok, RouterExitCode.WORKER_DISPATCH_READY)
+        wt_ok = self.repo_root / d_arch_ok["worktree_path"]
+        (wt_ok / "gates.yml").write_text("stage3b:\n  coverage:\n    line_min: 85\n", encoding="utf-8")
+        (wt_ok / "tools" / "run_stage4.py").write_text("# updated stage4 stub\n", encoding="utf-8")
+        subprocess.run(["git", "add", "gates.yml", "tools/run_stage4.py"], cwd=str(wt_ok), check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "[v1.0.0] chore: tune gate threshold"],
+            cwd=str(wt_ok),
+            check=True,
+            capture_output=True,
+        )
+        write_json(self.router.paths.payloads_dir / "T-ARCH-OK_out.json", {
+            "task_id": "T-ARCH-OK",
+            "worker_role": "W2_ARCHITECT",
+            "status": "SUCCESS",
+            "modified_files": ["gates.yml", "tools/run_stage4.py"],
+            "handover_summary": "調整覆蓋率與資安閘門設定。",
+        })
+        col_arch_ok, _ = self.router.collect_task_result("T-ARCH-OK")
+        self.assertEqual(col_arch_ok, RouterExitCode.OK)
+
+        # 2. W2_ARCHITECT 觸碰 src/ -> Exit 40
+        c_arch_src, d_arch_src = self.router.prepare_task_dispatch("T-ARCH-SRC")
+        self.assertEqual(c_arch_src, RouterExitCode.WORKER_DISPATCH_READY)
+        wt_src = self.repo_root / d_arch_src["worktree_path"]
+        (wt_src / "src" / "auth" / "service.py").write_text("# illegally touched by architect\n", encoding="utf-8")
+        subprocess.run(["git", "add", "src/auth/service.py"], cwd=str(wt_src), check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "[v1.0.0] fix: arch touched src"],
+            cwd=str(wt_src),
+            check=True,
+            capture_output=True,
+        )
+        write_json(self.router.paths.payloads_dir / "T-ARCH-SRC_out.json", {
+            "task_id": "T-ARCH-SRC",
+            "worker_role": "W2_ARCHITECT",
+            "status": "SUCCESS",
+            "modified_files": ["src/auth/service.py"],
+            "handover_summary": "嘗試修改源碼。",
+        })
+        col_arch_src, v_arch_src = self.router.collect_task_result("T-ARCH-SRC")
+        self.assertEqual(col_arch_src, RouterExitCode.BOUNDARY_VIOLATION)
+        self.assertIn("FORBIDDEN_TOUCHED:src/auth/service.py", v_arch_src["violations"])
+
+        # 3. W3_CODER 嘗試修改 gates.yml -> Exit 40
+        c_coder, d_coder = self.router.prepare_task_dispatch("T-CODER-GATES")
+        self.assertEqual(c_coder, RouterExitCode.WORKER_DISPATCH_READY)
+        wt_coder = self.repo_root / d_coder["worktree_path"]
+        (wt_coder / "gates.yml").write_text("stage3b:\n  coverage:\n    line_min: 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "gates.yml"], cwd=str(wt_coder), check=True)
+        subprocess.run(
+            ["git", "commit", "-m", "[v1.0.0] chore: lower gate"],
+            cwd=str(wt_coder),
+            check=True,
+            capture_output=True,
+        )
+        write_json(self.router.paths.payloads_dir / "T-CODER-GATES_out.json", {
+            "task_id": "T-CODER-GATES",
+            "worker_role": "W3_CODER",
+            "status": "SUCCESS",
+            "modified_files": ["gates.yml"],
+            "handover_summary": "嘗試修改 gates.yml。",
+        })
+        col_coder, v_coder = self.router.collect_task_result("T-CODER-GATES")
+        self.assertEqual(col_coder, RouterExitCode.BOUNDARY_VIOLATION)
+        self.assertIn("FORBIDDEN_TOUCHED:gates.yml", v_coder["violations"])
+
 
 if __name__ == "__main__":
     unittest.main()

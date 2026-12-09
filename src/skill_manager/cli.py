@@ -362,6 +362,7 @@ def config(
 @app.command(name="workflow-audit")
 def workflow_audit_cmd(
     workflow: Optional[str] = typer.Option(None, "--workflow", "-w", help="Workflow specification file path (default: auto-detected workflow.md)"),
+    profile: Optional[str] = typer.Option(None, "--profile", "-P", help="Workflow extraction TOML profile path"),
     platform: str = typer.Option("all", "--platform", "-p", help="Target platform (claude, antigravity, codex, cursor, universal, all)"),
     target_dir: Optional[str] = typer.Option(None, "--target-dir", "-t", help="Directory where missing skills will be installed/created"),
     sources: Optional[List[str]] = typer.Option(None, "--source", "-s", help="Candidate directories to copy existing skills from"),
@@ -379,6 +380,7 @@ def workflow_audit_cmd(
 
     cfg = load_config(config)
     wf_path = Path(workflow).resolve() if workflow else None
+    prof_path = Path(profile).resolve() if profile else None
     t_dir = Path(target_dir).resolve() if target_dir else None
     src_dirs = [Path(s).resolve() for s in sources] if sources else None
     c_paths = [str(t_dir)] if t_dir else None
@@ -389,6 +391,7 @@ def workflow_audit_cmd(
             platform=plat_enum,
             custom_paths=c_paths,
             config=cfg,
+            profile_path=prof_path,
         )
     except FileNotFoundError as fnf:
         err_console.print(f"[bold red]ERR_WORKFLOW_NOT_FOUND:[/bold red] {fnf}")
@@ -629,8 +632,10 @@ def tui(
     config: Optional[str] = typer.Option(None, "--config", "-c", help="Config file path"),
     platform: str = typer.Option("all", "--platform", "-p", help="Target platform"),
     paths: Optional[List[str]] = typer.Option(None, "--path", "--custom-paths", help="Custom paths to scan"),
+    workflow: Optional[str] = typer.Option(None, "--workflow", "-w", help="Workflow specification file path"),
+    profile: Optional[str] = typer.Option(None, "--profile", "-P", help="Workflow extraction TOML profile path"),
 ):
-    """Launch interactive Textual TUI dashboard (FR-10, FR-13, EC-11)."""
+    """Launch interactive Textual TUI dashboard (FR-10, FR-13, FR-24, EC-11)."""
     # EC-11: Environment compatibility check (no TTY or --no-tui)
     if no_tui or not _has_tty():
         console.print("[dim]Non-interactive environment or --no-tui specified. Safe fallback to CLI help.[/dim]")
@@ -652,7 +657,15 @@ def tui(
     except ValueError:
         plat_enum = PlatformType.ALL
 
-    tui_app = SkillManagerApp(config=cfg, custom_paths=paths, platform=plat_enum)
+    wf_path = Path(workflow).resolve() if workflow else None
+    prof_path = Path(profile).resolve() if profile else None
+    tui_app = SkillManagerApp(
+        config=cfg,
+        custom_paths=paths,
+        platform=plat_enum,
+        workflow_path=wf_path,
+        workflow_profile_path=prof_path,
+    )
     tui_app.run()
     raise typer.Exit(code=0)
 

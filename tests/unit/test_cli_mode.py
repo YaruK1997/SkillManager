@@ -273,13 +273,13 @@ def test_t_r1_ac_15_and_ec_18_missing_textual_tui_and_root_fallback():
 
 
 def test_t_r1_ac_15_healthcheck_json_v0_4_0():
-    """T-R1-AC-15 (Source: AC-15): healthcheck outputs version 0.4.0 and status healthy."""
+    """T-R1-AC-15 (Source: AC-15): healthcheck outputs version 0.5.0 and status healthy."""
     res = runner.invoke(app, ["healthcheck", "--format", "json"])
     assert res.exit_code == 0
     payload = json.loads(res.stdout)
     assert payload["status"] == "healthy"
     assert payload["code"] == 200
-    assert payload["version"] == "0.4.0"
+    assert payload["version"] == "0.5.0"
 
 
 def test_save_and_load_config_toml_dotted_skill_key(tmp_path):

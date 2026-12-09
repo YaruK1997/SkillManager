@@ -121,3 +121,28 @@ def test_cli_workflow_audit_target_dir_persistence(temp_dir):
     assert data["installed_count"] == 1
     assert data["missing_count"] == 0
 
+
+
+@pytest.mark.r1
+def test_cli_workflow_audit_with_profile(temp_dir):
+    """T-R1-AC-22 (Source: AC-22): workflow-audit --profile parses custom profile and rejects invalid profile with exit 2."""
+    prof = temp_dir / "custom_profile.toml"
+    prof.write_text(
+        '[profile]\nname = "custom"\nversion = "1.0"\n[aliases]\nmyalias = "canonical-skill"\n',
+        encoding="utf-8",
+    )
+    wf = temp_dir / "wf.md"
+    wf.write_text("# WF\n- 綁定技能：myalias\n", encoding="utf-8")
+
+    res = runner.invoke(app, ["workflow-audit", "--workflow", str(wf), "--profile", str(prof), "--format", "json"])
+    assert res.exit_code == 0
+    data = json.loads(res.stdout)
+    assert [s["name"] for s in data["skills"]] == ["canonical-skill"]
+
+    res_missing = runner.invoke(app, ["workflow-audit", "--workflow", str(wf), "--profile", str(temp_dir / "nope.toml")])
+    assert res_missing.exit_code == 2
+
+    bad_prof = temp_dir / "bad.toml"
+    bad_prof.write_text("[broken", encoding="utf-8")
+    res_bad = runner.invoke(app, ["workflow-audit", "--workflow", str(wf), "--profile", str(bad_prof)])
+    assert res_bad.exit_code == 2

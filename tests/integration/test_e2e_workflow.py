@@ -177,3 +177,78 @@ def test_t_r3_v0_4_0_marketplace_fallback_and_export_e2e(tmp_path):
     for forbidden in ("src", "tests", "docs", ".git", "pyproject.toml"):
         assert not (out_dir / forbidden).exists()
 
+
+
+@pytest.mark.r3
+def test_e2e_v5_track_b_personal_workflow_and_flexible_index(tmp_path, monkeypatch):
+    """T-R3-V5-TRACK-B: E2E verification of personal profile, CJK workflow parsing, flexible index.md, and selective completion."""
+    from skill_manager.models import PlatformType
+    from skill_manager.core.workflow_auditor import (
+        audit_workflow_skills,
+        complete_workflow_skills,
+        find_default_workflow_file,
+        load_workflow_profile,
+    )
+
+    repo_root = Path(__file__).resolve().parents[2]
+    personal_profile = repo_root / "distributions" / "personal" / "profiles" / "multi_agent_workflow.toml"
+    prof = load_workflow_profile(personal_profile)
+
+    # 1. Create isolated workspace with .workflow/Workflow-for-Agent/multi_agent_workflow.md and flexible index.md
+    ws = tmp_path / "workspace"
+    wf_dir = ws / ".workflow" / "Workflow-for-Agent"
+    wf_dir.mkdir(parents=True)
+    wf_file = wf_dir / "multi_agent_workflow.md"
+    wf_file.write_text(
+        "# Multi Agent Workflow\n"
+        "- 階段 1（綁定：`brainstorming`、`writing-plans`）。\n"
+        "- 階段 2（綁定：`tdd`）<br>階段 5（綁定 `verification-before-completion`）\n",
+        encoding="utf-8",
+    )
+
+    skills_root = ws / ".agents" / "skills"
+    skills_root.mkdir(parents=True)
+    (skills_root / "index.md").write_text(
+        "---\n"
+        "required_fields: [name, description]\n"
+        "required_sections: [使用時機, 操作指南]\n"
+        "recommended_dirs: []\n"
+        "---\n"
+        "# Personal Skill Schema\n",
+        encoding="utf-8",
+    )
+    # Pre-install brainstorming using bilingual English headings (matched by synonym rules!)
+    bs_dir = skills_root / "brainstorming"
+    bs_dir.mkdir()
+    (bs_dir / "SKILL.md").write_text(
+        "---\nname: brainstorming\ndescription: Ideation\n---\n"
+        "# brainstorming\n## When to Use\nStart\n## Instructions\nThink\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(ws)
+    detected = find_default_workflow_file(start_dir=ws, profile=prof)
+    assert detected == wf_file.resolve()
+
+    audit_res = audit_workflow_skills(
+        workflow_path=detected,
+        platform=PlatformType.UNIVERSAL,
+        custom_paths=[str(skills_root)],
+        profile=prof,
+    )
+    by_name = {req.name: req for req in audit_res.skills}
+    assert by_name["brainstorming"].status.value == "INSTALLED"
+    assert by_name["writing-plans"].status.value == "MISSING"
+    assert by_name["test-driven-development"].status.value == "MISSING"
+    assert by_name["verification-before-completion"].status.value == "MISSING"
+
+    # 2. Selective completion of only writing-plans
+    comp_res = complete_workflow_skills(
+        audit_res,
+        target_dir=skills_root,
+        dry_run=False,
+        selected_skills=["writing-plans"],
+    )
+    assert comp_res.completed_skills == ["writing-plans"]
+    assert (skills_root / "writing-plans" / "SKILL.md").is_file()
+    assert not (skills_root / "test-driven-development").exists()

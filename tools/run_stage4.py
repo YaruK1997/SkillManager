@@ -36,8 +36,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from tools.defect_logger import DefectLogger, DefectRecord, utc_now_iso  # noqa: E402
-from tools.router import read_json, write_json  # noqa: E402
-from tools.run_stage3b import load_yaml_or_json  # noqa: E402
+from tools.router import load_yaml_or_json, read_json, write_json  # noqa: E402
 
 
 class Stage4ExitCode(IntEnum):

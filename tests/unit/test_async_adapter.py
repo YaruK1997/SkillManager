@@ -112,3 +112,40 @@ async def test_async_search_remote_timeout():
         res = await async_search_remote("test", timeout=0.05)
         assert res.items == []
         assert res.total_count == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.r2
+async def test_t_r2_ec_28_async_audit_and_complete_workflow_concurrency(tmp_path):
+    """T-R2-EC-28 (Source: EC-28): async_audit_workflow and async_complete_workflow run concurrently with correct signatures."""
+    from skill_manager.core.async_adapter import async_complete_workflow
+
+    wf = tmp_path / "workflow.md"
+    wf.write_text("- skills/async-alpha/SKILL.md\n- skills/async-beta/SKILL.md\n", encoding="utf-8")
+    target_dir = tmp_path / "target"
+
+    audit_a, audit_b = await asyncio.gather(
+        async_audit_workflow(workflow_path=wf, custom_paths=[str(target_dir)]),
+        async_audit_workflow(workflow_path=wf, custom_paths=[str(target_dir)]),
+    )
+    assert audit_a.total_required == 2
+    assert audit_b.missing_count == 2
+
+    comp_dry = await async_complete_workflow(
+        audit_result=audit_a,
+        target_dir=target_dir,
+        dry_run=True,
+        selected_skills=["async-alpha"],
+    )
+    assert comp_dry.completed_skills == ["async-alpha"]
+    assert not (target_dir / "async-alpha").exists()
+
+    comp_apply = await async_complete_workflow(
+        audit_result=audit_a,
+        target_dir=target_dir,
+        dry_run=False,
+        selected_skills=["async-alpha"],
+    )
+    assert comp_apply.completed_skills == ["async-alpha"]
+    assert (target_dir / "async-alpha" / "SKILL.md").is_file()
+    assert not (target_dir / "async-beta").exists()

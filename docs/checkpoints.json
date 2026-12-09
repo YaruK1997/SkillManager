@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "execution_mode": "FULL_AUTO",
+  "last_good_checkpoint": "CP-4",
+  "total_rollbacks": 0,
+  "rollback_history": [],
+  "checkpoints": [
+    {
+      "name": "CP-0",
+      "stage": "INIT",
+      "git_tag": "cp/CP-0-20261208_070731",
+      "commit_sha": "1aa9b7728b815ff63c41db3cab9d65ae17a6b99e",
+      "created_at": "2026-12-08T07:07:31+00:00",
+      "rollback_count": 0,
+      "snapshot_dir": ".scratch/checkpoints/CP-0",
+      "snapshot_files": [
+        "docs/00_task_dag.json",
+        "docs/01_spec.md",
+        "docs/01_plan.md",
+        "docs/stage_state.json",
+        "gates.yml",
+        "docs/cache/"
+      ],
+      "verification_note": "Full Auto Mode initial clean baseline"
+    },
+    {
+      "name": "CP-1",
+      "stage": "STAGE_1",
+      "git_tag": "cp/CP-1-20261208_071203",
+      "commit_sha": "1f75647dab36d6c409a5a9a172fc7ec01b818685",
+      "created_at": "2026-12-08T07:12:03+00:00",
+      "rollback_count": 0,
+      "snapshot_dir": ".scratch/checkpoints/CP-1",
+      "snapshot_files": [
+        "docs/00_task_dag.json",
+        "docs/01_spec.md",
+        "docs/01_plan.md",
+        "docs/stage_state.json",
+        "gates.yml",
+        "docs/cache/"
+      ],
+      "verification_note": "v0.5.0 Track B spec/plan/DAG validated; R1-R3 passed (0 blocking)"
+    },
+    {
+      "name": "CP-2",
+      "stage": "STAGE_2",
+      "git_tag": "cp/CP-2-20261208_072040",
+      "commit_sha": "f7bcc25c8794b868e5b42d9178deafcbffa78179",
+      "created_at": "2026-12-08T07:20:40+00:00",
+      "rollback_count": 0,
+      "snapshot_dir": ".scratch/checkpoints/CP-2",
+      "snapshot_files": [
+        "docs/00_task_dag.json",
+        "docs/01_spec.md",
+        "docs/01_plan.md",
+        "docs/stage_state.json",
+        "gates.yml",
+        "docs/cache/"
+      ],
+      "verification_note": "All v0.5.0 Track B worktrees merged; W4 automated Gate 2 review passed (0 Critical/Important)"
+    },
+    {
+      "name": "CP-3",
+      "stage": "STAGE_3B",
+      "git_tag": "cp/CP-3-20261208_072426",
+      "commit_sha": "771e92e893b912fdc3650c65320fc6a70dc3ca95",
+      "created_at": "2026-12-08T07:24:26+00:00",
+      "rollback_count": 0,
+      "snapshot_dir": ".scratch/checkpoints/CP-3",
+      "snapshot_files": [
+        "docs/00_task_dag.json",
+        "docs/01_spec.md",
+        "docs/01_plan.md",
+        "docs/stage_state.json",
+        "gates.yml",
+        "docs/cache/"
+      ],
+      "verification_note": "Stage 3B R1-R3 Exit 0 (global 85.6%, core avg 90.93%, 100% EC mapping, 0 flaky, 0 Critical/Important review)"
+    },
+    {
+      "name": "CP-4",
+      "stage": "STAGE_4",
+      "git_tag": "cp/CP-4-20261208_072436",
+      "commit_sha": "76fa3ccf05ae1033e66514861bc32b0f2552ba0a",
+      "created_at": "2026-12-08T07:24:36+00:00",
+      "rollback_count": 0,
+      "snapshot_dir": ".scratch/checkpoints/CP-4",
+      "snapshot_files": [
+        "docs/00_task_dag.json",
+        "docs/01_spec.md",
+        "docs/01_plan.md",
+        "docs/stage_state.json",
+        "gates.yml",
+        "docs/cache/"
+      ],
+      "verification_note": "Stage 4 security audit Exit 0 (0 Secrets/SAST/SCA/Least-Privilege blocking findings)"
+    }
+  ]
+}
